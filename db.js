@@ -226,16 +226,17 @@ class IoTDatabase {
             const latest = this.stmts.getLatestSensor.get(deviceId);
             if (latest) {
                 const elapsedMs = now - Number(latest.created_at);
-                const relayChanged = latest.relay1 !== relay1 || latest.relay2 !== relay2;
+                const relayChanged = latest.relay1 !== relay1 || latest.relay2 !== relay2 || latest.buzzer_muted !== buzzerMuted;
                 if (!relayChanged && elapsedMs < intervalSec * 1000) {
                     return { saved: false, reason: 'throttled' };
                 }
             }
         }
 
+        const tempDbVal = payload.temperature === null ? null : Number(payload.temperature ?? 0);
         const result = this.stmts.insertSensor.run(
             deviceId,
-            Number(payload.temperature ?? 0),
+            tempDbVal,
             Number(payload.humidity ?? 0),
             Number(payload.tds ?? 0),
             Number(payload.ph ?? 0),

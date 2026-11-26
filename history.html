@@ -1,341 +1,420 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Riwayat Data Sensor - IoT Water Quality</title>
-    <link rel="stylesheet" href="assets/css/style.css">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Riwayat Kualitas Air - Water Quality Monitoring</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
+      --border: #334155; --input-bg: #0f172a; --row-alt: #162032;
+      --ok: #22c55e; --warn: #eab308; --alert: #ef4444; --accent: #38bdf8;
+    }
+    [data-theme="light"] {
+      --bg: #f1f5f9; --card: #ffffff; --text: #0f172a; --muted: #64748b;
+      --border: #cbd5e1; --input-bg: #f8fafc; --row-alt: #f8fafc;
+      --ok: #16a34a; --warn: #ca8a04; --alert: #dc2626; --accent: #0284c7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    html { scrollbar-gutter: stable; }
+    body { background: var(--bg); color: var(--text); padding: 16px; max-width: 900px; margin: 0 auto; min-height: 100vh; transition: background-color 0.2s, color 0.2s; }
+
+    /* Header identik dengan index.html */
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+    h1 { font-size: 1.35rem; font-weight: 700; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+    .head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .nav-link { background: var(--card); color: var(--text); border: 1px solid var(--border); padding: 0 12px; height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; text-decoration: none; font-size: 0.85rem; font-weight: 600; transition: border-color 0.2s; cursor: pointer; }
+    .nav-link:hover { border-color: var(--accent); }
+
+    /* Banner penyimpanan */
+    .banner { background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--accent); padding: 11px 14px; border-radius: 10px; margin-bottom: 16px; font-size: 0.85rem; color: var(--muted); }
+    .banner strong { color: var(--text); }
+
+    /* Kartu Filter */
+    .card { background: var(--card); border-radius: 12px; padding: 16px; border: 1px solid var(--border); margin-bottom: 16px; }
+    .filter-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+    .form-group { display: flex; flex-direction: column; gap: 5px; flex: 1 1 160px; }
+    .form-group label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; font-weight: 600; }
+    select, input[type="date"], button {
+      background: var(--input-bg); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 11px; border-radius: 8px; font-size: 0.86rem; outline: none;
+    }
+    select:focus, input[type="date"]:focus { border-color: var(--accent); }
+    button { cursor: pointer; font-weight: 600; transition: border-color 0.2s, opacity 0.2s; }
+    button:hover { border-color: var(--accent); }
+    .btn-primary { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+    [data-theme="light"] .btn-primary { color: #ffffff; }
+    .btn-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* Ringkasan Statistik */
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .stat-card { background: var(--card); border-radius: 12px; padding: 14px; border: 1px solid var(--border); }
+    .stat-label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.4px; }
+    .stat-value { font-size: 1.65rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
+    .stat-unit { font-size: 0.85rem; color: var(--muted); font-weight: 400; }
+
+    /* Grafik Historis */
+    .chart-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 0.95rem; font-weight: 700; }
+    .chart-container { position: relative; width: 100%; height: 240px; }
+
+    /* Tabel Data */
+    .table-card { padding: 0; overflow: hidden; }
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; text-align: left; }
+    th { padding: 11px 12px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.4px; white-space: nowrap; }
+    td { padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    tbody tr:nth-child(even) { background: var(--row-alt); }
+
+    .badge { padding: 3px 9px; border-radius: 999px; font-weight: 700; font-size: 0.72rem; letter-spacing: 0.3px; display: inline-block; }
+    .badge-ok { background: rgba(34,197,94,0.18); color: var(--ok); border: 1px solid var(--ok); }
+    .badge-warn { background: rgba(234,179,8,0.18); color: var(--warn); border: 1px solid var(--warn); }
+    .badge-alert { background: rgba(239,68,68,0.18); color: var(--alert); border: 1px solid var(--alert); }
+
+    /* Paginasi */
+    .pagination { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 12px; flex-wrap: wrap; }
+    .pagination a {
+      padding: 6px 11px; border-radius: 8px; background: var(--input-bg); border: 1px solid var(--border);
+      color: var(--text); text-decoration: none; font-size: 0.82rem; font-weight: 600;
+    }
+    .pagination a:hover { border-color: var(--accent); }
+    .pagination a.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+    [data-theme="light"] .pagination a.active { color: #ffffff; }
+  </style>
 </head>
-<body data-theme="light">
+<body>
+  <header>
+    <div>
+      <h1>Riwayat Kualitas Air</h1>
+      <div class="sub">Arsip Data Sensor &amp; Statistik Historis</div>
+    </div>
+    <div class="head-actions">
+      <a href="index.html" class="nav-link">📈 Dashboard</a>
+      <button id="themeToggle" class="nav-link" onclick="toggleTheme()" title="Ganti Mode Gelap/Terang">☀️</button>
+    </div>
+  </header>
 
-    <header class="dashboard-header">
-        <div class="header-left">
-            <span class="header-logo">💧</span>
-            <h1 class="header-title">Riwayat Kualitas Air</h1>
-        </div>
-        <div class="header-right">
-            <a href="index.html" class="header-btn" title="Kembali ke Dashboard Realtime">📈 Dashboard Realtime</a>
-            <button class="header-btn" id="themeToggle" onclick="toggleTheme()" title="Ganti Mode Gelap/Terang">
-                <span id="themeIcon">🌙</span>
-            </button>
-        </div>
-    </header>
+  <div id="storageBanner" class="banner">🗄️ Memuat informasi penyimpanan riwayat...</div>
 
-    <main class="dashboard-main">
+  <section class="card">
+    <form id="filterForm" class="filter-form">
+      <div class="form-group">
+        <label for="device_id">Perangkat</label>
+        <select id="device_id"></select>
+      </div>
+      <div class="form-group">
+        <label for="start_date">Tanggal Mulai</label>
+        <input type="date" id="start_date" required>
+      </div>
+      <div class="form-group">
+        <label for="end_date">Tanggal Akhir</label>
+        <input type="date" id="end_date" required>
+      </div>
+      <div class="btn-actions">
+        <button type="submit" class="btn-primary">🔍 Filter</button>
+        <button type="button" onclick="exportToCSV()">📥 CSV</button>
+        <button type="button" onclick="clearHistory()">🗑️ Hapus</button>
+      </div>
+    </form>
+  </section>
 
-        <div id="storageBanner" style="background: var(--info-bg); border-left: 5px solid var(--info); padding: 1rem 1.25rem; border-radius: var(--radius-md); margin-bottom: 2rem; color: var(--text-primary); font-size: 0.9rem;">
-            🗄️ Memuat informasi penyimpanan riwayat...
-        </div>
+  <section class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-label">Total Data</div>
+      <div class="stat-value" id="statTotal">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Rata-rata pH</div>
+      <div class="stat-value" style="color:#8b5cf6" id="statPh">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Rata-rata TDS</div>
+      <div class="stat-value" style="color:#10b981"><span id="statTds">0</span> <span class="stat-unit">ppm</span></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Rata-rata Turbidity</div>
+      <div class="stat-value" style="color:#f59e0b"><span id="statTurb">0</span> <span class="stat-unit">V</span></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Rata-rata Suhu</div>
+      <div class="stat-value" style="color:#ef4444"><span id="statTemp">0</span> <span class="stat-unit">&deg;C</span></div>
+    </div>
+  </section>
 
-        <section class="filter-card">
-            <form id="filterForm" class="filter-form">
-                <div class="form-group">
-                    <label for="device_id">Perangkat</label>
-                    <select id="device_id" class="form-control"></select>
-                </div>
-                <div class="form-group">
-                    <label for="start_date">Tanggal Mulai</label>
-                    <input type="date" id="start_date" class="form-control" required>
-                </div>
-                <div class="form-group">
-                    <label for="end_date">Tanggal Akhir</label>
-                    <input type="date" id="end_date" class="form-control" required>
-                </div>
-                <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
-                    <button type="submit" class="btn btn-primary">🔍 Filter Data</button>
-                    <button type="button" class="btn btn-secondary" onclick="exportToCSV()">📥 Unduh CSV</button>
-                    <button type="button" class="btn btn-secondary" onclick="clearHistory()">🗑️ Hapus</button>
-                </div>
-            </form>
-        </section>
+  <section class="card" id="chartPanel" style="display:none">
+    <div class="chart-head">📈 Tren Historis Sensor</div>
+    <div class="chart-container"><canvas id="historyChart"></canvas></div>
+  </section>
 
-        <section class="stats-grid">
-            <div class="stat-card"><div class="stat-label">Total Data Tercatat</div><div class="stat-value" id="statTotal">0</div></div>
-            <div class="stat-card"><div class="stat-label">Rata-rata Suhu</div><div class="stat-value" style="color:#ef4444"><span id="statTemp">0</span> <span style="font-size:1rem;color:var(--text-muted)">°C</span></div></div>
-            <div class="stat-card"><div class="stat-label">Rata-rata TDS</div><div class="stat-value" style="color:#10b981"><span id="statTds">0</span> <span style="font-size:1rem;color:var(--text-muted)">ppm</span></div></div>
-            <div class="stat-card"><div class="stat-label">Rata-rata pH</div><div class="stat-value" style="color:#8b5cf6" id="statPh">0</div></div>
-            <div class="stat-card"><div class="stat-label">Rata-rata Turbidity</div><div class="stat-value" style="color:#f59e0b"><span id="statTurb">0</span> <span style="font-size:1rem;color:var(--text-muted)">NTU</span></div></div>
-        </section>
+  <section class="card table-card">
+    <div class="table-wrap">
+      <table id="sensorDataTable">
+        <thead>
+          <tr>
+            <th>Waktu</th>
+            <th>Device ID</th>
+            <th>pH Air</th>
+            <th>TDS (ppm)</th>
+            <th>Turbidity (V)</th>
+            <th>Suhu (&deg;C)</th>
+            <th>Buzzer</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="pagination" id="pagination"></div>
+  </section>
 
-        <section class="chart-panel" id="chartPanel" style="display:none">
-            <h3>📈 Tren Historis Sensor</h3>
-            <div class="chart-container"><canvas id="historyChart"></canvas></div>
-        </section>
+  <script src="config.js"></script>
+  <script src="assets/js/store.js"></script>
+  <script>
+    const PER_PAGE = 25;
+    let currentResult = { data: [], stats: {}, total: 0, page: 1, total_pages: 1 };
+    let page = 1;
+    let chart = null;
 
-        <section class="table-card">
-            <div class="table-responsive">
-                <table class="data-table" id="sensorDataTable">
-                    <thead>
-                        <tr>
-                            <th>Waktu Pencatatan</th><th>Device ID</th><th>Suhu (°C)</th><th>Kelembapan (%)</th>
-                            <th>TDS (ppm)</th><th>pH</th><th>Turbidity (NTU)</th><th>Relay 1</th><th>Relay 2</th><th>Status Kualitas</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tbody"></tbody>
-                </table>
-            </div>
-            <div class="pagination" id="pagination"></div>
-        </section>
-    </main>
+    const $ = id => document.getElementById(id);
+    const pad = n => String(n).padStart(2, '0');
+    const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const fmt = t => {
+      const d = new Date(Number(t));
+      return `${ymd(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    };
+    const esc = str => String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-    <footer class="dashboard-footer">
-        <p>&copy; <span id="year"></span> IoT Water Quality Dashboard</p>
-    </footer>
+    function initTheme() {
+      const saved = localStorage.getItem('theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', saved);
+      $('themeToggle').textContent = saved === 'light' ? '🌙' : '☀️';
+    }
 
-    <script src="config.js"></script>
-    <script src="assets/js/store.js"></script>
-    <script>
-        const PER_PAGE = 25;
-        let currentResult = { data: [], stats: {}, total: 0, page: 1, total_pages: 1 };
-        let page = 1;
-        let chart = null;
+    function getChartColors() {
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      return {
+        gridColor: isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.08)',
+        textColor: isLight ? '#64748b' : '#94a3b8'
+      };
+    }
 
-        const $ = id => document.getElementById(id);
-        const pad = n => String(n).padStart(2, '0');
-        const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-        const fmt = t => {
-            const d = new Date(Number(t));
-            return `${ymd(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-        };
-        const esc = str => String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    function toggleTheme() {
+      const current = document.documentElement.getAttribute('data-theme') || 'dark';
+      const next = current === 'light' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('theme', next);
+      $('themeToggle').textContent = next === 'light' ? '🌙' : '☀️';
+      if (chart) {
+        const { gridColor, textColor } = getChartColors();
+        chart.options.plugins.legend.labels.color = textColor;
+        chart.options.scales.x.grid.color = gridColor;
+        chart.options.scales.x.ticks.color = textColor;
+        chart.options.scales.y.grid.color = gridColor;
+        chart.options.scales.y.ticks.color = textColor;
+        chart.options.scales.y.title.color = textColor;
+        chart.options.scales.y1.ticks.color = textColor;
+        chart.options.scales.y1.title.color = textColor;
+        chart.update('none');
+      }
+    }
 
-        function getChartColors() {
-            const isDark = document.body.getAttribute('data-theme') === 'dark';
-            return {
-                gridColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
-                textColor: isDark ? '#94a3b8' : '#64748b'
-            };
+    function evaluasiAir(ph, tds) {
+      if (ph < 6.0 || ph > 8.5 || tds > 500) return ['ALERT', 'badge-alert'];
+      if ((ph >= 6.0 && ph < 6.5) || (ph > 8.0 && ph <= 8.5) || (tds >= 300 && tds <= 500)) return ['WARNING', 'badge-warn'];
+      return ['NORMAL', 'badge-ok'];
+    }
+
+    function getFilterRange() {
+      return {
+        deviceId: $('device_id').value,
+        startMs: new Date($('start_date').value + 'T00:00:00').getTime(),
+        endMs: new Date($('end_date').value + 'T23:59:59.999').getTime()
+      };
+    }
+
+    function updateBanner(source) {
+      const el = $('storageBanner');
+      if (source === 'sqlite') {
+        el.style.borderLeftColor = 'var(--ok)';
+        el.innerHTML = '🗄️ Riwayat tersimpan permanen di <strong>Database SQLite Server</strong> — data tetap terekam 24/7 meskipun browser ditutup.';
+      } else {
+        el.style.borderLeftColor = 'var(--warn)';
+        el.innerHTML = 'ℹ️ Backend database tidak aktif. Riwayat dibaca dari <strong>localStorage browser</strong> ini.';
+      }
+    }
+
+    async function load(targetPage = 1) {
+      page = targetPage;
+      const { deviceId, startMs, endMs } = getFilterRange();
+      currentResult = await HistoryStore.queryAsync(deviceId, startMs, endMs, page, PER_PAGE, false);
+      updateBanner(currentResult.source);
+      render();
+
+      const chartResult = await HistoryStore.queryAsync(deviceId, startMs, endMs, 1, 500, false);
+      renderChart(chartResult.data || []);
+    }
+
+    function render() {
+      const stats = currentResult.stats || {};
+      const rows = currentResult.data || [];
+      const totalPages = Math.max(1, Number(currentResult.total_pages || 1));
+
+      $('statTotal').textContent = Number(stats.total || 0).toLocaleString('id-ID');
+      $('statPh').textContent = Number(stats.avg_ph || 0).toFixed(2);
+      $('statTds').textContent = Number(stats.avg_tds || 0).toFixed(0);
+      $('statTurb').textContent = Number(stats.avg_turb || 0).toFixed(2);
+      $('statTemp').textContent = Number(stats.avg_temp || 0).toFixed(1);
+
+      $('tbody').innerHTML = rows.length ? rows.map(r => {
+        const ph = Number(r.ph ?? 0);
+        const tds = Number(r.tds ?? 0);
+        const turb = Number(r.turbidity ?? 0);
+        const tempStr = (r.temperature === null || r.temperature === undefined) ? 'ERR' : Number(r.temperature).toFixed(1);
+        const [label, cls] = evaluasiAir(ph, tds);
+        const bz = `<span class="badge ${r.buzzer_muted ? 'badge-warn' : 'badge-ok'}">${r.buzzer_muted ? 'MUTE' : 'AKTIF'}</span>`;
+        return `<tr>
+          <td>${esc(fmt(r.created_at))}</td>
+          <td><code>${esc(r.device_id)}</code></td>
+          <td><strong>${ph.toFixed(2)}</strong></td>
+          <td>${tds.toFixed(0)}</td>
+          <td>${turb.toFixed(2)}</td>
+          <td><strong>${tempStr}</strong></td>
+          <td>${bz}</td>
+          <td><span class="badge ${cls}">${label}</span></td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--muted)">Belum ada data pada periode ini.</td></tr>';
+
+      let pg = '';
+      if (totalPages > 1) {
+        if (page > 1) pg += `<a href="#" data-p="${page - 1}">&laquo; Sebelumnya</a>`;
+        for (let p = Math.max(1, page - 2); p <= Math.min(totalPages, page + 2); p++) {
+          pg += `<a href="#" data-p="${p}" class="${p === page ? 'active' : ''}">${p}</a>`;
         }
+        if (page < totalPages) pg += `<a href="#" data-p="${page + 1}">Berikutnya &raquo;</a>`;
+      }
+      $('pagination').innerHTML = pg;
+    }
 
-        function toggleTheme() {
-            const t = document.body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-            document.body.setAttribute('data-theme', t);
-            $('themeIcon').textContent = t === 'dark' ? '☀️' : '🌙';
-            localStorage.setItem('theme', t);
-            if (chart) {
-                const { gridColor, textColor } = getChartColors();
-                chart.options.plugins.legend.labels.color = textColor;
-                chart.options.scales.x.grid.color = gridColor;
-                chart.options.scales.x.ticks.color = textColor;
-                chart.options.scales.y.grid.color = gridColor;
-                chart.options.scales.y.ticks.color = textColor;
-                chart.options.scales.y.title.color = textColor;
-                chart.options.scales.y1.ticks.color = textColor;
-                chart.options.scales.y1.title.color = textColor;
-                chart.update('none');
+    function renderChart(rows) {
+      $('chartPanel').style.display = rows.length ? '' : 'none';
+      if (chart) { chart.destroy(); chart = null; }
+      if (!rows.length) return;
+
+      const c = rows.slice(0, 500).reverse();
+      const { gridColor, textColor } = getChartColors();
+      const ds = (label, key, color, axis) => ({
+        label,
+        data: c.map(r => r[key] === null ? null : Number(r[key] ?? 0)),
+        borderColor: color,
+        tension: 0.3,
+        pointRadius: 1,
+        yAxisID: axis
+      });
+
+      chart = new Chart($('historyChart'), {
+        type: 'line',
+        data: {
+          labels: c.map(r => {
+            const d = new Date(Number(r.created_at));
+            return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+          }),
+          datasets: [
+            ds('pH (0-14)', 'ph', '#8b5cf6', 'y'),
+            ds('TDS (ppm)', 'tds', '#10b981', 'y1'),
+            ds('Turbidity (V)', 'turbidity', '#f59e0b', 'y'),
+            ds('Suhu Air (°C)', 'temperature', '#ef4444', 'y')
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: textColor } } },
+          scales: {
+            x: { grid: { color: gridColor }, ticks: { color: textColor, maxTicksLimit: 10 } },
+            y: {
+              type: 'linear',
+              position: 'left',
+              title: { display: true, text: 'pH, Turbidity (V), Suhu (°C)', color: textColor },
+              grid: { color: gridColor },
+              ticks: { color: textColor }
+            },
+            y1: {
+              type: 'linear',
+              position: 'right',
+              title: { display: true, text: 'TDS (ppm)', color: textColor },
+              grid: { drawOnChartArea: false },
+              ticks: { color: textColor }
             }
+          }
         }
-        if (localStorage.getItem('theme') === 'dark') {
-            document.body.setAttribute('data-theme', 'dark');
-            $('themeIcon').textContent = '☀️';
-        }
+      });
+    }
 
-        function evaluasiAir(ph, tds, turb) {
-            if (ph < 6.0 || ph > 8.5 || tds > 500 || turb > 5.0) return ['Tercemar', 'badge-danger'];
-            if ((ph >= 6.0 && ph < 6.5) || (ph > 8.0 && ph <= 8.5) || (tds >= 300 && tds <= 500) || (turb >= 3.0 && turb <= 5.0)) return ['Waspada', 'badge-warning'];
-            return ['Layak', 'badge-success'];
-        }
+    async function exportToCSV() {
+      const { deviceId, startMs, endMs } = getFilterRange();
+      const res = await HistoryStore.queryAsync(deviceId, startMs, endMs, 1, PER_PAGE, true);
+      const allRows = res.data || [];
+      if (!allRows.length) {
+        alert('Tidak ada data untuk diunduh pada periode ini.');
+        return;
+      }
+      const head = ['Waktu', 'Device ID', 'pH', 'TDS (ppm)', 'Turbidity (V)', 'Suhu Air (C)', 'Buzzer', 'Status'];
+      const lines = [head.join(',')].concat(allRows.map(r => [
+        fmt(r.created_at),
+        r.device_id,
+        r.ph,
+        r.tds,
+        r.turbidity,
+        r.temperature === null ? 'ERR' : r.temperature,
+        r.buzzer_muted ? 'MUTE' : 'AKTIF',
+        evaluasiAir(Number(r.ph), Number(r.tds))[0]
+      ].join(',')));
 
-        function getFilterRange() {
-            return {
-                deviceId: $('device_id').value,
-                startMs: new Date($('start_date').value + 'T00:00:00').getTime(),
-                endMs: new Date($('end_date').value + 'T23:59:59.999').getTime()
-            };
-        }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' }));
+      a.download = `riwayat_kualitas_air_${deviceId}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
 
-        function updateBanner(source) {
-            const el = $('storageBanner');
-            if (source === 'sqlite') {
-                el.style.background = 'var(--success-bg)';
-                el.style.borderLeftColor = 'var(--success)';
-                el.innerHTML = '🗄️ Riwayat tersimpan permanen di <strong>Database SQLite Server</strong> — data tetap terekam 24/7 meskipun browser ditutup.';
-            } else {
-                el.style.background = 'var(--warning-bg)';
-                el.style.borderLeftColor = 'var(--warning)';
-                el.innerHTML = 'ℹ️ Backend database tidak aktif. Riwayat dibaca dari <strong>localStorage browser</strong> ini.';
-            }
-        }
+    async function clearHistory() {
+      const deviceId = $('device_id').value;
+      if (confirm(`Hapus seluruh riwayat tersimpan untuk perangkat "${deviceId}"?`)) {
+        await HistoryStore.clearAsync(deviceId);
+        await load(1);
+      }
+    }
 
-        async function load(targetPage = 1) {
-            page = targetPage;
-            const { deviceId, startMs, endMs } = getFilterRange();
-            currentResult = await HistoryStore.queryAsync(deviceId, startMs, endMs, page, PER_PAGE, false);
-            updateBanner(currentResult.source);
-            render();
+    async function init() {
+      initTheme();
 
-            // Muat titik grafik (hingga 500 sampel terbaru pada periode filter)
-            const chartResult = await HistoryStore.queryAsync(deviceId, startMs, endMs, 1, 500, false);
-            renderChart(chartResult.data || []);
-        }
+      const deviceMap = new Map();
+      (window.DEVICES || []).forEach(d => deviceMap.set(d.device_id, d.name || d.device_id));
+      const dbDevices = await HistoryStore.getDevices();
+      if (dbDevices && dbDevices.ok && Array.isArray(dbDevices.devices)) {
+        dbDevices.devices.forEach(d => {
+          if (!deviceMap.has(d.device_id)) {
+            deviceMap.set(d.device_id, d.device_name || d.device_id);
+          }
+        });
+      }
+      deviceMap.forEach((name, id) => $('device_id').add(new Option(`${name} (${id})`, id)));
 
-        function render() {
-            const stats = currentResult.stats || {};
-            const rows = currentResult.data || [];
-            const totalPages = Math.max(1, Number(currentResult.total_pages || 1));
+      const today = new Date();
+      $('end_date').value = ymd(today);
+      $('start_date').value = ymd(new Date(today.getTime() - 7 * 864e5));
 
-            $('statTotal').textContent = Number(stats.total || 0).toLocaleString('id-ID');
-            $('statTemp').textContent = Number(stats.avg_temp || 0).toFixed(1);
-            $('statTds').textContent = Number(stats.avg_tds || 0).toFixed(1);
-            $('statPh').textContent = Number(stats.avg_ph || 0).toFixed(2);
-            $('statTurb').textContent = Number(stats.avg_turb || 0).toFixed(2);
+      $('filterForm').addEventListener('submit', e => { e.preventDefault(); load(1); });
+      $('pagination').addEventListener('click', e => {
+        const a = e.target.closest('a[data-p]');
+        if (a) { e.preventDefault(); load(+a.dataset.p); }
+      });
 
-            $('tbody').innerHTML = rows.length ? rows.map(r => {
-                const ph = Number(r.ph ?? 0);
-                const tds = Number(r.tds ?? 0);
-                const turb = Number(r.turbidity ?? 0);
-                const [label, cls] = evaluasiAir(ph, tds, turb);
-                const rl = v => `<span class="badge ${v ? 'badge-success' : 'badge-danger'}">${v ? 'ON' : 'OFF'}</span>`;
-                return `<tr>
-                    <td>${esc(fmt(r.created_at))}</td>
-                    <td><code>${esc(r.device_id)}</code></td>
-                    <td><strong>${Number(r.temperature ?? 0).toFixed(1)}</strong></td>
-                    <td>${Number(r.humidity ?? 0).toFixed(1)}%</td>
-                    <td>${tds.toFixed(1)}</td>
-                    <td><strong>${ph.toFixed(2)}</strong></td>
-                    <td>${turb.toFixed(2)}</td>
-                    <td>${rl(r.relay1)}</td>
-                    <td>${rl(r.relay2)}</td>
-                    <td><span class="badge ${cls}">${label}</span></td>
-                </tr>`;
-            }).join('') : '<tr><td colspan="10" style="text-align:center;padding:2rem;color:var(--text-muted)">Belum ada data pada periode ini.</td></tr>';
+      await load(1);
+    }
 
-            let pg = '';
-            if (totalPages > 1) {
-                if (page > 1) pg += `<a href="#" data-p="${page - 1}">&laquo; Sebelumnya</a>`;
-                for (let p = Math.max(1, page - 2); p <= Math.min(totalPages, page + 2); p++) {
-                    pg += `<a href="#" data-p="${p}" class="${p === page ? 'active' : ''}">${p}</a>`;
-                }
-                if (page < totalPages) pg += `<a href="#" data-p="${page + 1}">Berikutnya &raquo;</a>`;
-            }
-            $('pagination').innerHTML = pg;
-        }
-
-        function renderChart(rows) {
-            $('chartPanel').style.display = rows.length ? '' : 'none';
-            if (chart) { chart.destroy(); chart = null; }
-            if (!rows.length) return;
-
-            const c = rows.slice(0, 500).reverse();
-            const { gridColor, textColor } = getChartColors();
-            const ds = (label, key, color, axis) => ({
-                label,
-                data: c.map(r => Number(r[key] ?? 0)),
-                borderColor: color,
-                tension: 0.3,
-                pointRadius: 1,
-                yAxisID: axis
-            });
-
-            chart = new Chart($('historyChart'), {
-                type: 'line',
-                data: {
-                    labels: c.map(r => {
-                        const d = new Date(Number(r.created_at));
-                        return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-                    }),
-                    datasets: [
-                        ds('Suhu (°C)', 'temperature', '#ef4444', 'y'),
-                        ds('TDS (ppm)', 'tds', '#10b981', 'y1'),
-                        ds('pH', 'ph', '#8b5cf6', 'y'),
-                        ds('Turbidity (NTU)', 'turbidity', '#f59e0b', 'y')
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { labels: { color: textColor } }
-                    },
-                    scales: {
-                        x: { grid: { color: gridColor }, ticks: { color: textColor, maxTicksLimit: 10 } },
-                        y: {
-                            type: 'linear',
-                            position: 'left',
-                            title: { display: true, text: 'Suhu, pH, Turbidity', color: textColor },
-                            grid: { color: gridColor },
-                            ticks: { color: textColor }
-                        },
-                        y1: {
-                            type: 'linear',
-                            position: 'right',
-                            title: { display: true, text: 'TDS (ppm)', color: textColor },
-                            grid: { drawOnChartArea: false },
-                            ticks: { color: textColor }
-                        }
-                    }
-                }
-            });
-        }
-
-        async function exportToCSV() {
-            const { deviceId, startMs, endMs } = getFilterRange();
-            const res = await HistoryStore.queryAsync(deviceId, startMs, endMs, 1, PER_PAGE, true);
-            const allRows = res.data || [];
-            if (!allRows.length) {
-                alert('Tidak ada data untuk diunduh pada periode ini.');
-                return;
-            }
-            const head = ['Waktu', 'Device ID', 'Suhu (C)', 'Kelembapan (%)', 'TDS (ppm)', 'pH', 'Turbidity (NTU)', 'Relay 1', 'Relay 2', 'Status'];
-            const lines = [head.join(',')].concat(allRows.map(r => [
-                fmt(r.created_at),
-                r.device_id,
-                r.temperature,
-                r.humidity,
-                r.tds,
-                r.ph,
-                r.turbidity,
-                r.relay1 ? 'ON' : 'OFF',
-                r.relay2 ? 'ON' : 'OFF',
-                evaluasiAir(Number(r.ph), Number(r.tds), Number(r.turbidity))[0]
-            ].join(',')));
-
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' }));
-            a.download = `riwayat_kualitas_air_${deviceId}.csv`;
-            a.click();
-            URL.revokeObjectURL(a.href);
-        }
-
-        async function clearHistory() {
-            const deviceId = $('device_id').value;
-            if (confirm(`Hapus seluruh riwayat tersimpan untuk perangkat "${deviceId}"?`)) {
-                await HistoryStore.clearAsync(deviceId);
-                await load(1);
-            }
-        }
-
-        async function init() {
-            $('year').textContent = new Date().getFullYear();
-
-            // Muat daftar device dari database SQLite (gabungkan dengan config.js)
-            const deviceMap = new Map();
-            (window.DEVICES || []).forEach(d => deviceMap.set(d.device_id, d.name || d.device_id));
-            const dbDevices = await HistoryStore.getDevices();
-            if (dbDevices && dbDevices.ok && Array.isArray(dbDevices.devices)) {
-                dbDevices.devices.forEach(d => {
-                    if (!deviceMap.has(d.device_id)) {
-                        deviceMap.set(d.device_id, d.device_name || d.device_id);
-                    }
-                });
-            }
-            deviceMap.forEach((name, id) => $('device_id').add(new Option(`${name} (${id})`, id)));
-
-            const today = new Date();
-            $('end_date').value = ymd(today);
-            $('start_date').value = ymd(new Date(today.getTime() - 7 * 864e5));
-
-            $('filterForm').addEventListener('submit', e => { e.preventDefault(); load(1); });
-            $('pagination').addEventListener('click', e => {
-                const a = e.target.closest('a[data-p]');
-                if (a) { e.preventDefault(); load(+a.dataset.p); }
-            });
-
-            await load(1);
-        }
-
-        init();
-    </script>
+    init();
+  </script>
 </body>
 </html>

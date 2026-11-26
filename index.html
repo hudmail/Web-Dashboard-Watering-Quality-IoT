@@ -1,1129 +1,143 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Dashboard IoT Water Quality - Monitoring kualitas air secara real-time">
-    <title>IoT Water Quality Dashboard</title>
-
-    <!-- CSS Utama -->
-    <link rel="stylesheet" href="assets/css/style.css">
-
-    <!-- Inline style untuk komponen kritis agar tampil sebelum CSS eksternal dimuat -->
-    <style>
-        /* ============================
-           RESET & VARIABEL DASAR
-           ============================ */
-        *, *::before, *::after {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
-        :root {
-            /* Warna utama */
-            --primary: #0ea5e9;
-            --primary-dark: #0284c7;
-            --success: #22c55e;
-            --warning: #eab308;
-            --danger: #ef4444;
-            --info: #3b82f6;
-
-            /* Tema terang (default) */
-            --bg-body: #f0f4f8;
-            --bg-card: #ffffff;
-            --bg-header: #0f172a;
-            --bg-footer: #1e293b;
-            --text-primary: #1e293b;
-            --text-secondary: #64748b;
-            --text-header: #f8fafc;
-            --border-color: #e2e8f0;
-            --shadow: 0 1px 3px rgba(0,0,0,0.1), 0 1px 2px rgba(0,0,0,0.06);
-            --shadow-lg: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05);
-        }
-
-        /* Tema gelap */
-        [data-theme="dark"] {
-            --bg-body: #0f172a;
-            --bg-card: #1e293b;
-            --bg-header: #020617;
-            --bg-footer: #020617;
-            --text-primary: #f1f5f9;
-            --text-secondary: #94a3b8;
-            --border-color: #334155;
-            --shadow: 0 1px 3px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.2);
-            --shadow-lg: 0 10px 15px -3px rgba(0,0,0,0.3), 0 4px 6px -2px rgba(0,0,0,0.2);
-        }
-
-        body {
-            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-            background-color: var(--bg-body);
-            color: var(--text-primary);
-            line-height: 1.6;
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-            transition: background-color 0.3s ease, color 0.3s ease;
-        }
-
-        /* ============================
-           HEADER
-           ============================ */
-        .dashboard-header {
-            background: var(--bg-header);
-            color: var(--text-header);
-            padding: 0 1.5rem;
-            height: 64px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-            position: sticky;
-            top: 0;
-            z-index: 100;
-        }
-
-        .header-left {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-        }
-
-        .header-logo {
-            font-size: 1.75rem;
-            line-height: 1;
-        }
-
-        .header-title {
-            font-size: 1.15rem;
-            font-weight: 700;
-            letter-spacing: -0.025em;
-        }
-
-        .header-right {
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-        }
-
-        /* Indikator status MQTT */
-        .mqtt-status {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            font-size: 0.8rem;
-            padding: 0.35rem 0.75rem;
-            border-radius: 9999px;
-            background: rgba(255,255,255,0.1);
-        }
-
-        .mqtt-dot {
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            background: var(--danger);
-            transition: background 0.3s ease;
-        }
-
-        .mqtt-dot.connected    { background: var(--success); box-shadow: 0 0 6px var(--success); }
-        .mqtt-dot.connecting   { background: var(--warning); box-shadow: 0 0 6px var(--warning); animation: pulse-dot 1.5s infinite; }
-        .mqtt-dot.disconnected { background: var(--danger);  box-shadow: 0 0 6px var(--danger); }
-
-        @keyframes pulse-dot {
-            0%, 100% { opacity: 1; }
-            50%      { opacity: 0.4; }
-        }
-
-        /* Tombol header (dark mode toggle, logout) */
-        .header-btn {
-            background: rgba(255,255,255,0.1);
-            border: none;
-            color: var(--text-header);
-            padding: 0.4rem 0.75rem;
-            border-radius: 8px;
-            cursor: pointer;
-            font-size: 0.85rem;
-            display: flex;
-            align-items: center;
-            gap: 0.4rem;
-            transition: background 0.2s;
-        }
-
-        .header-btn:hover {
-            background: rgba(255,255,255,0.2);
-        }
-
-        .user-info {
-            font-size: 0.85rem;
-            opacity: 0.9;
-        }
-
-        /* ============================
-           KONTEN UTAMA
-           ============================ */
-        .dashboard-main {
-            flex: 1;
-            padding: 1.5rem;
-            max-width: 1400px;
-            width: 100%;
-            margin: 0 auto;
-        }
-
-        /* ============================
-           INFO DEVICE
-           ============================ */
-        .device-info-panel {
-            background: var(--bg-card);
-            border-radius: 12px;
-            padding: 1.25rem 1.5rem;
-            margin-bottom: 1.5rem;
-            box-shadow: var(--shadow);
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 1.5rem;
-            border: 1px solid var(--border-color);
-        }
-
-        .device-name-block {
-            flex: 1 1 200px;
-        }
-
-        .device-name-block h2 {
-            font-size: 1.1rem;
-            font-weight: 700;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        .device-id {
-            font-size: 0.8rem;
-            color: var(--text-secondary);
-            margin-top: 0.15rem;
-        }
-
-        .device-status-indicator {
-            display: inline-block;
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            background: var(--danger);
-        }
-
-        .device-status-indicator.online {
-            background: var(--success);
-            box-shadow: 0 0 6px var(--success);
-        }
-
-        .device-meta {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 1.25rem;
-        }
-
-        .device-meta-item {
-            text-align: center;
-            min-width: 90px;
-        }
-
-        .device-meta-item .meta-label {
-            font-size: 0.7rem;
-            text-transform: uppercase;
-            color: var(--text-secondary);
-            letter-spacing: 0.05em;
-        }
-
-        .device-meta-item .meta-value {
-            font-size: 0.95rem;
-            font-weight: 600;
-            margin-top: 0.1rem;
-        }
-
-        /* ============================
-           GRID KARTU SENSOR
-           ============================ */
-        .sensor-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-            gap: 1rem;
-            margin-bottom: 1.5rem;
-        }
-
-        .sensor-card {
-            background: var(--bg-card);
-            border-radius: 12px;
-            padding: 1.25rem;
-            box-shadow: var(--shadow);
-            border: 1px solid var(--border-color);
-            text-align: center;
-            transition: transform 0.2s, box-shadow 0.2s, border-color 0.3s;
-            position: relative;
-            overflow: hidden;
-        }
-
-        .sensor-card:hover {
-            transform: translateY(-2px);
-            box-shadow: var(--shadow-lg);
-        }
-
-        /* Strip warna di atas kartu berdasarkan status */
-        .sensor-card::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 4px;
-            background: var(--border-color);
-            transition: background 0.3s;
-        }
-
-        .sensor-card.status-normal::before  { background: var(--success); }
-        .sensor-card.status-warning::before  { background: var(--warning); }
-        .sensor-card.status-danger::before   { background: var(--danger); }
-
-        .sensor-icon {
-            font-size: 2rem;
-            margin-bottom: 0.5rem;
-        }
-
-        .sensor-name {
-            font-size: 0.8rem;
-            color: var(--text-secondary);
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            margin-bottom: 0.5rem;
-        }
-
-        .sensor-value {
-            font-size: 2rem;
-            font-weight: 800;
-            line-height: 1.1;
-            transition: color 0.3s;
-        }
-
-        .sensor-unit {
-            font-size: 0.85rem;
-            font-weight: 400;
-            color: var(--text-secondary);
-            margin-left: 0.15rem;
-        }
-
-        .sensor-value.normal  { color: var(--success); }
-        .sensor-value.warning { color: var(--warning); }
-        .sensor-value.danger  { color: var(--danger); }
-
-        /* ============================
-           GRAFIK TREN
-           ============================ */
-        .chart-panel {
-            background: var(--bg-card);
-            border-radius: 12px;
-            padding: 1.5rem;
-            margin-bottom: 1.5rem;
-            box-shadow: var(--shadow);
-            border: 1px solid var(--border-color);
-        }
-
-        .chart-panel h3 {
-            font-size: 1rem;
-            margin-bottom: 1rem;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        .chart-container {
-            position: relative;
-            width: 100%;
-            height: 300px;
-        }
-
-        .chart-container canvas {
-            width: 100% !important;
-            height: 100% !important;
-        }
-
-        /* ============================
-           PANEL KONTROL & LOG (2 kolom)
-           ============================ */
-        .control-log-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 1.5rem;
-            margin-bottom: 1.5rem;
-        }
-
-        @media (max-width: 768px) {
-            .control-log-grid {
-                grid-template-columns: 1fr;
-            }
-        }
-
-        .panel {
-            background: var(--bg-card);
-            border-radius: 12px;
-            padding: 1.5rem;
-            box-shadow: var(--shadow);
-            border: 1px solid var(--border-color);
-        }
-
-        .panel h3 {
-            font-size: 1rem;
-            margin-bottom: 1rem;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        /* Toggle switch untuk kontrol relay/buzzer */
-        .control-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 0.85rem 0;
-            border-bottom: 1px solid var(--border-color);
-        }
-
-        .control-item:last-child {
-            border-bottom: none;
-        }
-
-        .control-label {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            font-weight: 500;
-        }
-
-        .control-status-text {
-            font-size: 0.75rem;
-            color: var(--text-secondary);
-            margin-left: 0.5rem;
-        }
-
-        /* Toggle switch styling */
-        .toggle-switch {
-            position: relative;
-            width: 52px;
-            height: 28px;
-            flex-shrink: 0;
-        }
-
-        .toggle-switch input {
-            opacity: 0;
-            width: 0;
-            height: 0;
-        }
-
-        .toggle-slider {
-            position: absolute;
-            cursor: pointer;
-            top: 0; left: 0; right: 0; bottom: 0;
-            background-color: #94a3b8;
-            border-radius: 9999px;
-            transition: background-color 0.3s;
-        }
-
-        .toggle-slider::before {
-            content: '';
-            position: absolute;
-            height: 22px;
-            width: 22px;
-            left: 3px;
-            bottom: 3px;
-            background-color: white;
-            border-radius: 50%;
-            transition: transform 0.3s;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.2);
-        }
-
-        .toggle-switch input:checked + .toggle-slider {
-            background-color: var(--primary);
-        }
-
-        .toggle-switch input:checked + .toggle-slider::before {
-            transform: translateX(24px);
-        }
-
-        /* ============================
-           LOG AKTIVITAS
-           ============================ */
-        .activity-log-list {
-            max-height: 300px;
-            overflow-y: auto;
-            list-style: none;
-        }
-
-        .activity-log-list li {
-            padding: 0.6rem 0;
-            border-bottom: 1px solid var(--border-color);
-            font-size: 0.85rem;
-            display: flex;
-            align-items: flex-start;
-            gap: 0.5rem;
-        }
-
-        .activity-log-list li:last-child {
-            border-bottom: none;
-        }
-
-        .log-time {
-            color: var(--text-secondary);
-            font-size: 0.75rem;
-            white-space: nowrap;
-        }
-
-        .log-message {
-            flex: 1;
-        }
-
-        .log-empty {
-            text-align: center;
-            color: var(--text-secondary);
-            padding: 2rem 0;
-            font-size: 0.9rem;
-        }
-
-        /* ============================
-           TOAST NOTIFICATION
-           ============================ */
-        .toast-container {
-            position: fixed;
-            top: 80px;
-            right: 1.5rem;
-            z-index: 9999;
-            display: flex;
-            flex-direction: column;
-            gap: 0.5rem;
-            pointer-events: none;
-        }
-
-        .toast {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 10px;
-            padding: 0.85rem 1.25rem;
-            box-shadow: var(--shadow-lg);
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-            min-width: 280px;
-            max-width: 400px;
-            pointer-events: auto;
-            animation: toast-slide-in 0.3s ease-out;
-            font-size: 0.85rem;
-        }
-
-        .toast.toast-success { border-left: 4px solid var(--success); }
-        .toast.toast-warning { border-left: 4px solid var(--warning); }
-        .toast.toast-danger  { border-left: 4px solid var(--danger); }
-        .toast.toast-info    { border-left: 4px solid var(--info); }
-
-        @keyframes toast-slide-in {
-            from { transform: translateX(100%); opacity: 0; }
-            to   { transform: translateX(0); opacity: 1; }
-        }
-
-        @keyframes toast-slide-out {
-            from { transform: translateX(0); opacity: 1; }
-            to   { transform: translateX(100%); opacity: 0; }
-        }
-
-        /* ============================
-           FOOTER
-           ============================ */
-        .dashboard-footer {
-            background: var(--bg-footer);
-            color: #94a3b8;
-            text-align: center;
-            padding: 1rem 1.5rem;
-            font-size: 0.8rem;
-        }
-
-        .dashboard-footer a {
-            color: var(--primary);
-            text-decoration: none;
-            font-weight: 600;
-        }
-
-        .dashboard-footer a:hover {
-            text-decoration: underline;
-        }
-
-        /* ============================
-           PEMILIH DEVICE (jika ada banyak device)
-           ============================ */
-        .device-selector {
-            margin-bottom: 1.5rem;
-        }
-
-        .device-selector select {
-            padding: 0.5rem 1rem;
-            border-radius: 8px;
-            border: 1px solid var(--border-color);
-            background: var(--bg-card);
-            color: var(--text-primary);
-            font-size: 0.9rem;
-            cursor: pointer;
-        }
-
-        /* ============================
-           RESPONSIF
-           ============================ */
-        @media (max-width: 640px) {
-            .dashboard-header {
-                padding: 0 1rem;
-                height: auto;
-                flex-wrap: wrap;
-                gap: 0.5rem;
-                padding-top: 0.75rem;
-                padding-bottom: 0.75rem;
-            }
-
-            .header-title {
-                font-size: 0.95rem;
-            }
-
-            .header-right {
-                gap: 0.5rem;
-                flex-wrap: wrap;
-            }
-
-            .mqtt-status .mqtt-label {
-                display: none;
-            }
-
-            .sensor-grid {
-                grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-            }
-
-            .sensor-value {
-                font-size: 1.5rem;
-            }
-
-            .device-info-panel {
-                flex-direction: column;
-                align-items: flex-start;
-            }
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Water Quality Monitoring</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
+      --border: #334155; --input-bg: #0f172a; --canvas-bg: #0b1220; --btn-bg: #334155;
+      --ok: #22c55e; --warn: #eab308; --alert: #ef4444; --accent: #38bdf8;
+    }
+    [data-theme="light"] {
+      --bg: #f1f5f9; --card: #ffffff; --text: #0f172a; --muted: #64748b;
+      --border: #cbd5e1; --input-bg: #f8fafc; --canvas-bg: #f8fafc; --btn-bg: #e2e8f0;
+      --ok: #16a34a; --warn: #ca8a04; --alert: #dc2626; --accent: #0284c7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    html { scrollbar-gutter: stable; }
+    body { background: var(--bg); color: var(--text); padding: 16px; max-width: 900px; margin: 0 auto; min-height: 100vh; transition: background-color 0.2s, color 0.2s; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+    h1 { font-size: 1.35rem; font-weight: 700; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin-top: 2px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .badge { padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 0.85rem; letter-spacing: 0.5px; }
+    .NORMAL { background: rgba(34,197,94,0.2); color: var(--ok); border: 1px solid var(--ok); }
+    .WARNING { background: rgba(234,179,8,0.2); color: var(--warn); border: 1px solid var(--warn); }
+    .ALERT { background: rgba(239,68,68,0.2); color: var(--alert); border: 1px solid var(--alert); }
+    .nav-link { background: var(--card); color: var(--text); border: 1px solid var(--border); padding: 0 12px; height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; text-decoration: none; font-size: 0.85rem; font-weight: 600; transition: border-color 0.2s; cursor: pointer; }
+    .nav-link:hover { border-color: var(--accent); }
+    .dev-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--alert); }
+    .dev-dot.online { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+    .device-selector { margin-bottom: 14px; display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .card { background: var(--card); border-radius: 12px; padding: 16px; border: 1px solid var(--border); }
+    .label { color: var(--muted); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.5px; }
+    .val { font-size: 2rem; font-weight: 700; margin: 6px 0 2px; color: var(--accent); }
+    .unit { font-size: 0.9rem; color: var(--muted); font-weight: 400; }
+    .chart-box { background: var(--card); border-radius: 12px; padding: 16px; border: 1px solid var(--border); margin-bottom: 16px; }
+    .chart-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap; }
+    select, button { background: var(--input-bg); color: var(--text); border: 1px solid var(--border); padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 0.88rem; }
+    button:hover { border-color: var(--accent); }
+    canvas { width: 100%; height: 190px; display: block; background: var(--canvas-bg); border-radius: 8px; }
+    .chart-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; font-size: 0.8rem; color: var(--muted); }
+    .chart-legend .leg { display: inline-flex; align-items: center; gap: 6px; }
+    .chart-legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; background: var(--card); padding: 12px 16px; border-radius: 12px; border: 1px solid var(--border); font-size: 0.85rem; color: var(--muted); }
+    .bar strong { color: var(--text); }
+    .btn-mute { background: var(--btn-bg); border: none; font-weight: 600; color: var(--text); }
+    .btn-mute.muted { background: var(--warn); color: #0f172a; }
+    .toast-container { position: fixed; top: 16px; right: 16px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+    .toast { background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--accent); color: var(--text); padding: 10px 14px; border-radius: 8px; font-size: 0.85rem; box-shadow: 0 8px 20px rgba(0,0,0,0.25); pointer-events: auto; }
+    .toast.success { border-left-color: var(--ok); }
+    .toast.warning { border-left-color: var(--warn); }
+    .toast.danger { border-left-color: var(--alert); }
+  </style>
 </head>
-<body data-theme="light">
-
-    <!-- ====================================================================
-         HEADER DASHBOARD
-         ==================================================================== -->
-    <header class="dashboard-header">
-        <!-- Bagian kiri: Logo dan judul -->
-        <div class="header-left">
-            <span class="header-logo">💧</span>
-            <h1 class="header-title">IoT Water Quality Dashboard</h1>
-        </div>
-
-        <!-- Bagian kanan: Status MQTT, dark mode, user, logout -->
-        <div class="header-right">
-            <!-- Indikator status koneksi MQTT -->
-            <div class="mqtt-status" id="mqttStatus" title="Status koneksi MQTT">
-                <span class="mqtt-dot disconnected" id="mqttDot"></span>
-                <span class="mqtt-label" id="mqttLabel">Terputus</span>
-            </div>
-
-            <!-- Toggle dark/light mode -->
-            <button class="header-btn" id="themeToggle" title="Ganti tema terang/gelap" onclick="toggleTheme()">
-                <span id="themeIcon">🌙</span>
-            </button>
-        </div>
-    </header>
-
-    <!-- ====================================================================
-         KONTEN UTAMA DASHBOARD
-         ==================================================================== -->
-    <main class="dashboard-main">
-
-        <!-- Pemilih device (diisi dari config.js jika > 1 device) -->
-        <div class="device-selector" id="deviceSelector" style="display:none">
-            <label for="deviceSelect">📡 Pilih Perangkat: </label>
-            <select id="deviceSelect" onchange="switchDevice(this.value)"></select>
-        </div>
-
-        <!-- ============================================================
-             PANEL INFO DEVICE
-             ============================================================ -->
-        <section class="device-info-panel" id="deviceInfoPanel">
-            <!-- Nama perangkat & status online/offline -->
-            <div class="device-name-block">
-                <h2>
-                    <span class="device-status-indicator" id="deviceStatusDot" title="Status perangkat"></span>
-                    <span id="deviceName">ESP32 Sensor Utama</span>
-                </h2>
-                <div class="device-id">
-                    Device ID: <strong id="deviceId">esp32-001</strong>
-                </div>
-            </div>
-
-            <!-- Metadata perangkat: IP, RSSI, Uptime, Last Update -->
-            <div class="device-meta">
-                <div class="device-meta-item">
-                    <div class="meta-label">Status</div>
-                    <div class="meta-value" id="deviceStatus">Offline</div>
-                </div>
-                <div class="device-meta-item">
-                    <div class="meta-label">IP Address</div>
-                    <div class="meta-value" id="deviceIP">-</div>
-                </div>
-                <div class="device-meta-item">
-                    <div class="meta-label">RSSI</div>
-                    <div class="meta-value" id="deviceRSSI">- dBm</div>
-                </div>
-                <div class="device-meta-item">
-                    <div class="meta-label">Uptime</div>
-                    <div class="meta-value" id="deviceUptime">-</div>
-                </div>
-                <div class="device-meta-item">
-                    <div class="meta-label">Update Terakhir</div>
-                    <div class="meta-value" id="deviceLastUpdate">-</div>
-                </div>
-            </div>
-        </section>
-
-        <!-- ============================================================
-             KARTU SENSOR (Grid Responsif)
-             ============================================================ -->
-        <section class="sensor-grid" id="sensorGrid">
-
-            <!-- Kartu Sensor: Suhu -->
-            <div class="sensor-card" id="cardSuhu" data-sensor="temperature">
-                <div class="sensor-icon">🌡️</div>
-                <div class="sensor-name">Suhu</div>
-                <div class="sensor-value" id="valueSuhu">
-                    --<span class="sensor-unit">°C</span>
-                </div>
-            </div>
-
-            <!-- Kartu Sensor: Kelembapan -->
-            <div class="sensor-card" id="cardKelembapan" data-sensor="humidity">
-                <div class="sensor-icon">💧</div>
-                <div class="sensor-name">Kelembapan</div>
-                <div class="sensor-value" id="valueKelembapan">
-                    --<span class="sensor-unit">%</span>
-                </div>
-            </div>
-
-            <!-- Kartu Sensor: TDS (Total Dissolved Solids) -->
-            <div class="sensor-card" id="cardTDS" data-sensor="tds">
-                <div class="sensor-icon">🧪</div>
-                <div class="sensor-name">TDS</div>
-                <div class="sensor-value" id="valueTDS">
-                    --<span class="sensor-unit">ppm</span>
-                </div>
-            </div>
-
-            <!-- Kartu Sensor: pH -->
-            <div class="sensor-card" id="cardPH" data-sensor="ph">
-                <div class="sensor-icon">⚗️</div>
-                <div class="sensor-name">pH</div>
-                <div class="sensor-value" id="valuePH">
-                    --<span class="sensor-unit"></span>
-                </div>
-            </div>
-
-            <!-- Kartu Sensor: Turbidity (Kekeruhan) -->
-            <div class="sensor-card" id="cardTurbidity" data-sensor="turbidity">
-                <div class="sensor-icon">🌊</div>
-                <div class="sensor-name">Turbidity</div>
-                <div class="sensor-value" id="valueTurbidity">
-                    --<span class="sensor-unit">NTU</span>
-                </div>
-            </div>
-
-        </section>
-
-        <!-- ============================================================
-             GRAFIK TREN SENSOR
-             ============================================================ -->
-        <section class="chart-panel">
-            <h3>📈 Grafik Tren Sensor</h3>
-            <div class="chart-container">
-                <!-- Canvas untuk Chart.js line chart -->
-                <canvas id="sensorChart"></canvas>
-            </div>
-        </section>
-
-        <!-- ============================================================
-             PANEL KONTROL & LOG AKTIVITAS (2 Kolom)
-             ============================================================ -->
-        <div class="control-log-grid">
-
-            <!-- Panel Kontrol Relay & Buzzer -->
-            <section class="panel" id="controlPanel">
-                <h3>🎛️ Panel Kontrol</h3>
-
-                <!-- Kontrol Relay 1 -->
-                <div class="control-item">
-                    <div class="control-label">
-                        🔌 Relay 1
-                        <span class="control-status-text" id="relay1StatusText">OFF</span>
-                    </div>
-                    <label class="toggle-switch">
-                        <input type="checkbox" id="relay1Toggle" onchange="toggleRelay(1, this.checked)">
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-
-                <!-- Kontrol Relay 2 -->
-                <div class="control-item">
-                    <div class="control-label">
-                        🔌 Relay 2
-                        <span class="control-status-text" id="relay2StatusText">OFF</span>
-                    </div>
-                    <label class="toggle-switch">
-                        <input type="checkbox" id="relay2Toggle" onchange="toggleRelay(2, this.checked)">
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-
-                <!-- Kontrol Buzzer (Mute/Aktif) -->
-                <div class="control-item">
-                    <div class="control-label">
-                        🔔 Buzzer
-                        <span class="control-status-text" id="buzzerStatusText">Mute</span>
-                    </div>
-                    <label class="toggle-switch">
-                        <input type="checkbox" id="buzzerToggle" onchange="toggleBuzzer(this.checked)">
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-
-            </section>
-
-            <!-- Panel Log Aktivitas -->
-            <section class="panel" id="logPanel">
-                <h3>📋 Log Aktivitas</h3>
-
-                <!-- Daftar scrollable untuk log aktivitas terbaru -->
-                <ul class="activity-log-list" id="activityLog">
-                    <li class="log-empty">Belum ada aktivitas tercatat.</li>
-                </ul>
-            </section>
-
-        </div>
-
-    </main>
-
-    <!-- ====================================================================
-         TOAST NOTIFICATION CONTAINER
-         Posisi fixed di kanan atas untuk menampilkan notifikasi sementara
-         ==================================================================== -->
-    <div class="toast-container" id="toastContainer"></div>
-
-    <!-- ====================================================================
-         FOOTER DASHBOARD
-         ==================================================================== -->
-    <footer class="dashboard-footer">
-        <p>
-            &copy; <span id="year"></span> IoT Water Quality Dashboard &mdash;
-            <a href="history.html">📊 Lihat Riwayat Data</a>
-        </p>
-    </footer>
-
-    <!-- ====================================================================
-         SCRIPT INCLUDES
-         ==================================================================== -->
-
-    <!-- Chart.js untuk grafik tren sensor -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-    <!-- MQTT.js untuk koneksi WebSocket ke broker MQTT -->
-    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-
-    <!-- Injeksi konfigurasi MQTT dari PHP ke JavaScript -->
-    <script src="config.js"></script>
-    <script src="assets/js/store.js"></script>
-
-    <!-- Script klien MQTT (koneksi, subscribe, publish) -->
-    <script src="assets/js/mqtt-client.js"></script>
-
-    <!-- Script utama dashboard (update UI, grafik, kontrol) -->
-    <script src="assets/js/dashboard.js"></script>
-
-    <!-- Script inline untuk fungsi-fungsi dasar dashboard -->
-    <script>
-        /**
-         * Toggle tema gelap/terang
-         * Menyimpan preferensi di localStorage agar persisten
-         */
-        function toggleTheme() {
-            const body = document.body;
-            const themeIcon = document.getElementById('themeIcon');
-            const currentTheme = body.getAttribute('data-theme');
-
-            if (currentTheme === 'dark') {
-                // Beralih ke tema terang
-                body.setAttribute('data-theme', 'light');
-                themeIcon.textContent = '🌙';
-                localStorage.setItem('theme', 'light');
-            } else {
-                // Beralih ke tema gelap
-                body.setAttribute('data-theme', 'dark');
-                themeIcon.textContent = '☀️';
-                localStorage.setItem('theme', 'dark');
-            }
-
-            if (typeof window.updateChartTheme === 'function') {
-                window.updateChartTheme();
-            }
-        }
-
-        /**
-         * Muat preferensi tema dari localStorage saat halaman dimuat
-         */
-        (function loadSavedTheme() {
-            const savedTheme = localStorage.getItem('theme');
-            if (savedTheme === 'dark') {
-                document.body.setAttribute('data-theme', 'dark');
-                document.getElementById('themeIcon').textContent = '☀️';
-            }
-        })();
-
-        /**
-         * Escape HTML untuk mencegah XSS pada log & toast
-         */
-        function escapeHtml(str) {
-            return String(str).replace(/[&<>"']/g, function (c) {
-                return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
-            });
-        }
-
-        /**
-         * Toggle relay berdasarkan nomor dan status
-         * @param {number} relayNum - Nomor relay (1 atau 2)
-         * @param {boolean} isOn - Status relay (true=ON, false=OFF)
-         */
-        function toggleRelay(relayNum, isOn) {
-            const toggleEl = document.getElementById('relay' + relayNum + 'Toggle');
-            const statusText = document.getElementById('relay' + relayNum + 'StatusText');
-
-            // Kirim perintah melalui MQTT; jika gagal, kembalikan posisi switch
-            if (typeof publishControl === 'function') {
-                const ok = publishControl('relay' + relayNum, isOn ? 1 : 0);
-                if (!ok) {
-                    toggleEl.checked = !isOn;
-                    statusText.textContent = !isOn ? 'ON' : 'OFF';
-                    return;
-                }
-            }
-
-            statusText.textContent = isOn ? 'ON' : 'OFF';
-            addActivityLog('Relay ' + relayNum + ' di-' + (isOn ? 'nyalakan' : 'matikan'));
-        }
-
-        /**
-         * Toggle buzzer (Mute/Aktif)
-         * @param {boolean} isActive - Status buzzer (true=Aktif, false=Mute)
-         */
-        function toggleBuzzer(isActive) {
-            const toggleEl = document.getElementById('buzzerToggle');
-            const statusText = document.getElementById('buzzerStatusText');
-
-            // Kirim perintah melalui MQTT; jika gagal, kembalikan posisi switch
-            if (typeof publishControl === 'function') {
-                const ok = publishControl('buzzer', isActive ? 1 : 0);
-                if (!ok) {
-                    toggleEl.checked = !isActive;
-                    statusText.textContent = !isActive ? 'Aktif' : 'Mute';
-                    return;
-                }
-            }
-
-            statusText.textContent = isActive ? 'Aktif' : 'Mute';
-            addActivityLog('Buzzer di-' + (isActive ? 'aktifkan' : 'mute'));
-        }
-
-        /**
-         * Tambahkan entry baru ke log aktivitas
-         * @param {string} message - Pesan log yang akan ditampilkan
-         * @param {number} [timestampMs] - Opsional timestamp epoch dari database
-         */
-        function addActivityLog(message, timestampMs) {
-            const logList = document.getElementById('activityLog');
-
-            // Hapus pesan kosong jika ada
-            const emptyMsg = logList.querySelector('.log-empty');
-            if (emptyMsg) emptyMsg.remove();
-
-            // Buat elemen list item baru
-            const li = document.createElement('li');
-            const now = timestampMs ? new Date(timestampMs) : new Date();
-            const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-            li.innerHTML = '<span class="log-time">' + escapeHtml(timeStr) + '</span>' +
-                           '<span class="log-message">' + escapeHtml(message) + '</span>';
-
-            // Sisipkan di paling atas daftar
-            logList.prepend(li);
-
-            // Batasi jumlah log maksimal 50 entry
-            while (logList.children.length > 50) {
-                logList.removeChild(logList.lastChild);
-            }
-        }
-
-        /**
-         * Tampilkan toast notification
-         * @param {string} message - Pesan notifikasi
-         * @param {string} type - Tipe notifikasi: 'success', 'warning', 'danger', 'info'
-         * @param {number} duration - Durasi tampil dalam milidetik (default: 4000)
-         */
-        function showToast(message, type = 'info', duration = 4000) {
-            const container = document.getElementById('toastContainer');
-
-            // Buat elemen toast baru
-            const toast = document.createElement('div');
-            toast.className = 'toast toast-' + type;
-
-            // Pilih ikon berdasarkan tipe
-            const icons = {
-                success: '✅',
-                warning: '⚠️',
-                danger: '❌',
-                info: 'ℹ️'
-            };
-
-            toast.innerHTML = '<span>' + (icons[type] || 'ℹ️') + '</span>' +
-                              '<span>' + escapeHtml(message) + '</span>';
-
-            container.appendChild(toast);
-
-            // Hapus toast setelah durasi tertentu dengan animasi keluar
-            setTimeout(function() {
-                toast.style.animation = 'toast-slide-out 0.3s ease-in forwards';
-                setTimeout(function() {
-                    if (toast.parentNode) toast.remove();
-                }, 300);
-            }, duration);
-        }
-
-        /**
-         * Pindah device (jika ada beberapa device)
-         * @param {string} deviceId - ID device yang dipilih
-         */
-        function switchDevice(deviceId) {
-            // Fungsi ini akan dipanggil oleh mqtt-client.js untuk subscribe ulang
-            if (typeof onDeviceSwitch === 'function') {
-                onDeviceSwitch(deviceId);
-            }
-
-            addActivityLog('Beralih ke device ID: ' + deviceId);
-            showToast('Beralih ke perangkat baru', 'info');
-        }
-
-        /**
-         * Update status koneksi MQTT di header
-         * Dipanggil oleh mqtt-client.js saat status koneksi berubah
-         * @param {string} status - Status: 'connected', 'connecting', 'disconnected'
-         */
-        function updateMqttStatus(status) {
-            const dot = document.getElementById('mqttDot');
-            const label = document.getElementById('mqttLabel');
-
-            // Hapus semua kelas status sebelumnya
-            dot.classList.remove('connected', 'connecting', 'disconnected');
-
-            // Terapkan kelas dan label sesuai status
-            switch (status) {
-                case 'connected':
-                    dot.classList.add('connected');
-                    label.textContent = 'Terhubung';
-                    break;
-                case 'connecting':
-                    dot.classList.add('connecting');
-                    label.textContent = 'Menghubungkan...';
-                    break;
-                case 'disconnected':
-                default:
-                    dot.classList.add('disconnected');
-                    label.textContent = 'Terputus';
-                    break;
-            }
-        }
-
-        /**
-         * Update nilai dan warna kartu sensor
-         * Dipanggil oleh dashboard.js saat menerima data sensor baru
-         * @param {string} sensorId - ID sensor (Suhu, Kelembapan, TDS, PH, Turbidity)
-         * @param {number} value - Nilai sensor
-         * @param {string} status - Status: 'normal', 'warning', 'danger'
-         */
-        function updateSensorCard(sensorId, value, status, decimals = 1) {
-            const valueEl = document.getElementById('value' + sensorId);
-            const cardEl = document.getElementById('card' + sensorId);
-
-            if (!valueEl || !cardEl) return;
-
-            // Ambil unit dari elemen yang sudah ada
-            const unitEl = valueEl.querySelector('.sensor-unit');
-            const unitText = unitEl ? unitEl.textContent : '';
-
-            // Update nilai sensor sesuai presisi
-            valueEl.innerHTML = parseFloat(value).toFixed(decimals) + '<span class="sensor-unit">' + unitText + '</span>';
-
-            // Hapus kelas warna sebelumnya dan tambahkan yang baru
-            valueEl.classList.remove('normal', 'warning', 'danger');
-            valueEl.classList.add(status);
-
-            // Update strip warna di atas kartu
-            cardEl.classList.remove('status-normal', 'status-warning', 'status-danger');
-            cardEl.classList.add('status-' + status);
-        }
-
-        /**
-         * Update informasi device di panel info
-         * @param {Object} data - Objek berisi info device
-         */
-        function updateDeviceInfo(data) {
-            if (data.name) document.getElementById('deviceName').textContent = data.name;
-            if (data.device_id) document.getElementById('deviceId').textContent = data.device_id;
-            if (data.ip) document.getElementById('deviceIP').textContent = data.ip;
-            if (data.rssi !== undefined) document.getElementById('deviceRSSI').textContent = data.rssi + ' dBm';
-            if (data.uptime) document.getElementById('deviceUptime').textContent = data.uptime;
-            if (data.last_update) document.getElementById('deviceLastUpdate').textContent = data.last_update;
-
-            // Update status online/offline
-            const statusDot = document.getElementById('deviceStatusDot');
-            const statusText = document.getElementById('deviceStatus');
-
-            if (data.online) {
-                statusDot.classList.add('online');
-                statusText.textContent = 'Online';
-                statusText.style.color = 'var(--success)';
-            } else {
-                statusDot.classList.remove('online');
-                statusText.textContent = 'Offline';
-                statusText.style.color = 'var(--danger)';
-            }
-        }
-    </script>
-
-<script>
-        document.getElementById('year').textContent = new Date().getFullYear();
-        (function initDevices() {
-            const list = window.DEVICES || [];
-            const defaultId = (window.MQTT_CONFIG && window.MQTT_CONFIG.device_id) || (list[0] && list[0].device_id) || 'esp32-001';
-            const active = list.find(d => d.device_id === defaultId) || list[0];
-            if (active) {
-                document.getElementById('deviceName').textContent = active.name;
-                document.getElementById('deviceId').textContent = active.device_id;
-                if (window.MQTT_CONFIG) window.MQTT_CONFIG.device_id = active.device_id;
-            }
-            if (list.length > 1) {
-                const sel = document.getElementById('deviceSelect');
-                list.forEach(d => sel.add(new Option(d.name, d.device_id)));
-                sel.value = active ? active.device_id : defaultId;
-                document.getElementById('deviceSelector').style.display = '';
-            }
-        })();
-    </script>
+<body>
+  <header>
+    <div>
+      <h1>Water Quality Monitoring</h1>
+      <div class="sub">
+        <span class="dev-dot" id="deviceStatusDot"></span>
+        <span id="deviceName">ESP32 Sensor Utama</span>
+        <span>(<code id="deviceId">esp32-001</code>)</span>
+        <span>&bull;</span>
+        <strong id="deviceStatusText" style="color:var(--alert)">Offline</strong>
+      </div>
+    </div>
+    <div class="head-actions">
+      <span id="statusBadge" class="badge NORMAL">NORMAL</span>
+      <a href="history.html" class="nav-link">📊 Riwayat</a>
+      <button id="themeToggle" class="nav-link" onclick="toggleTheme()" title="Ganti Mode Gelap/Terang">☀️</button>
+    </div>
+  </header>
+
+  <div class="device-selector" id="deviceSelector" style="display:none">
+    <label for="deviceSelect">Perangkat:</label>
+    <select id="deviceSelect"></select>
+  </div>
+
+  <section class="grid">
+    <div class="card">
+      <div class="label">pH Air</div>
+      <div class="val"><span id="ph">--</span></div>
+      <div class="unit">Skala 0 - 14</div>
+    </div>
+    <div class="card">
+      <div class="label">TDS</div>
+      <div class="val"><span id="tds">--</span> <span class="unit">ppm</span></div>
+      <div class="unit">Estimasi Konduktivitas</div>
+    </div>
+    <div class="card">
+      <div class="label">Kekeruhan (Turbidity)</div>
+      <div class="val"><span id="turb">--</span> <span class="unit">V</span></div>
+      <div class="unit">Tegangan Sensor Asli</div>
+    </div>
+    <div class="card">
+      <div class="label">Suhu Air</div>
+      <div class="val"><span id="temp">--</span> <span class="unit">&deg;C</span></div>
+      <div class="unit">DS18B20 Waterproof</div>
+    </div>
+  </section>
+
+  <section class="chart-box">
+    <div class="chart-head">
+      <strong>Grafik Tren Real-Time (30 Sampel Terakhir)</strong>
+      <select id="metricSelect">
+        <option value="all" selected>Semua Sensor (Gabungan)</option>
+        <option value="ph">pH (0 - 14)</option>
+        <option value="tds">TDS (ppm)</option>
+        <option value="turb">Turbidity (Volt)</option>
+        <option value="temp">Suhu Air (&deg;C)</option>
+      </select>
+    </div>
+    <canvas id="trendCanvas" width="800" height="190"></canvas>
+    <div id="chartLegend" class="chart-legend">
+      <span class="leg"><i style="background:#8b5cf6"></i>pH (0-14)</span>
+      <span class="leg"><i style="background:#10b981"></i>TDS (ppm)</span>
+      <span class="leg"><i style="background:#f59e0b"></i>Turbidity (V)</span>
+      <span class="leg"><i style="background:#ef4444"></i>Suhu Air (&deg;C)</span>
+    </div>
+  </section>
+
+  <section class="bar">
+    <div>
+      MQTT: <strong id="mqttStat">MENGHUBUNGKAN...</strong> |
+      Uptime: <strong id="uptime">0s</strong> |
+      Update: <strong id="lastUpd">--</strong>
+    </div>
+    <button id="muteBtn" class="btn-mute" onclick="toggleBuzzer()">Buzzer: AKTIF</button>
+  </section>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- MQTT.js untuk mode direct (jika tanpa backend Node.js) -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="config.js"></script>
+  <script src="assets/js/store.js"></script>
+  <script src="assets/js/mqtt-client.js"></script>
+  <script src="assets/js/dashboard.js"></script>
 </body>
 </html>

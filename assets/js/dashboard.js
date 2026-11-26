@@ -1,565 +1,376 @@
 /**
  * ============================================================
- * Dashboard Logic & Chart Manager - IoT Water Quality
+ * Dashboard Logic - Water Quality Monitoring (4 Sensor)
  * ============================================================
- * Mengelola grafik Chart.js, integrasi MQTT Client, pemuatan data
- * awal dari database SQLite, pembaruan sensor real-time, evaluasi
- * ambang batas kualitas air, dan pengiriman perintah kontrol.
+ * Sensor:
+ * 1. pH Air (0 - 14)
+ * 2. TDS (ppm)
+ * 3. Kekeruhan / Turbidity (Volt)
+ * 4. Suhu Air DS18B20 (°C)
+ * Kontrol: Buzzer (AKTIF / MUTE)
  * ============================================================
  */
 
 'use strict';
 
 (function () {
+    const MAX_PTS = 30;
+    const hist = { ph: [], tds: [], turb: [], temp: [] };
+
     let mqttClient = null;
-    let sensorChart = null;
+    let isMuted = false;
     let lastMessageTime = 0;
     let isDeviceOnline = false;
 
-    const MAX_CHART_POINTS = 25;
-    const chartHistory = {
-        labels: [],
-        temperature: [],
-        humidity: [],
-        tds: [],
-        ph: [],
-        turbidity: []
-    };
+    const canvas = document.getElementById('trendCanvas');
+    const ctx = canvas ? canvas.getContext('2d') : null;
+    const sel = document.getElementById('metricSelect');
 
     document.addEventListener('DOMContentLoaded', () => {
-        initChart();
-        const initialDeviceId = (window.MQTT_CONFIG && window.MQTT_CONFIG.device_id) || 'esp32-001';
-        loadInitialDataFromDB(initialDeviceId);
+        initTheme();
+        initDevices();
+        if (sel) sel.addEventListener('change', drawChart);
+        drawChart();
+
+        const initialId = (window.MQTT_CONFIG && window.MQTT_CONFIG.device_id) || 'esp32-001';
+        loadInitialDataFromDB(initialId);
         initMQTT();
         startHeartbeatMonitor();
     });
 
-    /**
-     * Ambil warna teks & grid sesuai tema aktif
-     */
-    function getChartColors() {
-        const isDark = document.body.getAttribute('data-theme') === 'dark';
-        return {
-            gridColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
-            textColor: isDark ? '#94a3b8' : '#64748b'
-        };
+    function initTheme() {
+        const saved = localStorage.getItem('theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', saved);
+        const btn = document.getElementById('themeToggle');
+        if (btn) btn.textContent = saved === 'light' ? '🌙' : '☀️';
     }
 
-    /**
-     * Inisialisasi grafik Chart.js multi-sensor
-     */
-    function initChart() {
-        const ctx = document.getElementById('sensorChart');
-        if (!ctx) return;
-
-        const { gridColor, textColor } = getChartColors();
-
-        sensorChart = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: chartHistory.labels,
-                datasets: [
-                    {
-                        label: 'Suhu (°C)',
-                        data: chartHistory.temperature,
-                        borderColor: '#ef4444',
-                        backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                        borderWidth: 2,
-                        tension: 0.35,
-                        pointRadius: 2,
-                        yAxisID: 'y'
-                    },
-                    {
-                        label: 'Kelembapan (%)',
-                        data: chartHistory.humidity,
-                        borderColor: '#0ea5e9',
-                        backgroundColor: 'rgba(14, 165, 233, 0.1)',
-                        borderWidth: 2,
-                        tension: 0.35,
-                        pointRadius: 2,
-                        yAxisID: 'y'
-                    },
-                    {
-                        label: 'TDS (ppm)',
-                        data: chartHistory.tds,
-                        borderColor: '#10b981',
-                        backgroundColor: 'rgba(16, 185, 129, 0.1)',
-                        borderWidth: 2,
-                        tension: 0.35,
-                        pointRadius: 2,
-                        yAxisID: 'y1'
-                    },
-                    {
-                        label: 'pH',
-                        data: chartHistory.ph,
-                        borderColor: '#8b5cf6',
-                        backgroundColor: 'rgba(139, 92, 246, 0.1)',
-                        borderWidth: 2,
-                        tension: 0.35,
-                        pointRadius: 2,
-                        yAxisID: 'y'
-                    },
-                    {
-                        label: 'Turbidity (NTU)',
-                        data: chartHistory.turbidity,
-                        borderColor: '#f59e0b',
-                        backgroundColor: 'rgba(245, 158, 11, 0.1)',
-                        borderWidth: 2,
-                        tension: 0.35,
-                        pointRadius: 2,
-                        yAxisID: 'y'
-                    }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                animation: { duration: 400 },
-                interaction: { mode: 'index', intersect: false },
-                plugins: {
-                    legend: {
-                        position: 'top',
-                        labels: {
-                            color: textColor,
-                            boxWidth: 14,
-                            padding: 12,
-                            font: { family: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto', size: 12 }
-                        }
-                    },
-                    tooltip: { padding: 10, cornerRadius: 8 }
-                },
-                scales: {
-                    x: {
-                        grid: { color: gridColor },
-                        ticks: { color: textColor, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }
-                    },
-                    y: {
-                        type: 'linear',
-                        display: true,
-                        position: 'left',
-                        title: { display: true, text: 'Suhu, Kelembaban, pH, NTU', color: textColor },
-                        grid: { color: gridColor },
-                        ticks: { color: textColor }
-                    },
-                    y1: {
-                        type: 'linear',
-                        display: true,
-                        position: 'right',
-                        title: { display: true, text: 'TDS (ppm)', color: textColor },
-                        grid: { drawOnChartArea: false },
-                        ticks: { color: textColor }
-                    }
-                }
-            }
-        });
-    }
-
-    /**
-     * Perbarui warna grafik saat tema diubah (tanpa reload halaman)
-     */
-    window.updateChartTheme = function () {
-        if (!sensorChart) return;
-        const { gridColor, textColor } = getChartColors();
-        sensorChart.options.plugins.legend.labels.color = textColor;
-        sensorChart.options.scales.x.grid.color = gridColor;
-        sensorChart.options.scales.x.ticks.color = textColor;
-        sensorChart.options.scales.y.grid.color = gridColor;
-        sensorChart.options.scales.y.ticks.color = textColor;
-        sensorChart.options.scales.y.title.color = textColor;
-        sensorChart.options.scales.y1.ticks.color = textColor;
-        sensorChart.options.scales.y1.title.color = textColor;
-        sensorChart.update('none');
+    window.toggleTheme = function () {
+        const current = document.documentElement.getAttribute('data-theme') || 'dark';
+        const next = current === 'light' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', next);
+        localStorage.setItem('theme', next);
+        const btn = document.getElementById('themeToggle');
+        if (btn) btn.textContent = next === 'light' ? '🌙' : '☀️';
+        drawChart();
     };
 
-    /**
-     * Memuat data terakhir, grafik historis singkat, & log aktivitas dari SQLite
-     * saat halaman baru dibuka agar dashboard tidak kosong menunggu pesan MQTT baru.
-     */
-    async function loadInitialDataFromDB(deviceId) {
-        if (!window.HistoryStore || !window.HistoryStore.getLatest) return;
+    function initDevices() {
+        const list = window.DEVICES || [];
+        const defaultId = (window.MQTT_CONFIG && window.MQTT_CONFIG.device_id) || (list[0] && list[0].device_id) || 'esp32-001';
+        const active = list.find(d => d.device_id === defaultId) || list[0];
 
-        const result = await window.HistoryStore.getLatest(deviceId, MAX_CHART_POINTS);
-        if (!result || !result.ok) return;
+        if (active) {
+            setText('deviceName', active.name || active.device_id);
+            setText('deviceId', active.device_id);
+            if (window.MQTT_CONFIG) window.MQTT_CONFIG.device_id = active.device_id;
+        }
 
-        // Tampilkan metadata perangkat terakhir yang tersimpan di DB
-        if (result.device) {
-            const dev = result.device;
-            const ipEl = document.getElementById('deviceIP');
-            const rssiEl = document.getElementById('deviceRSSI');
-            const uptimeEl = document.getElementById('deviceUptime');
-            const lastEl = document.getElementById('deviceLastUpdate');
-
-            if (ipEl && dev.last_ip) ipEl.textContent = dev.last_ip;
-            if (rssiEl && dev.last_rssi !== null) rssiEl.textContent = dev.last_rssi + ' dBm';
-            if (uptimeEl && dev.last_uptime !== null) uptimeEl.textContent = formatUptime(dev.last_uptime);
-            if (lastEl && dev.last_seen) {
-                lastEl.textContent = new Date(dev.last_seen).toLocaleTimeString('id-ID');
-                lastMessageTime = Number(dev.last_seen);
-                const stillFresh = (Date.now() - lastMessageTime) <= 60000 && Boolean(dev.is_online);
-                setDeviceOnlineStatus(stillFresh);
+        if (list.length > 1) {
+            const selectEl = document.getElementById('deviceSelect');
+            const wrapper = document.getElementById('deviceSelector');
+            if (selectEl && wrapper) {
+                list.forEach(d => selectEl.add(new Option(d.name || d.device_id, d.device_id)));
+                selectEl.value = active ? active.device_id : defaultId;
+                wrapper.style.display = 'flex';
+                selectEl.addEventListener('change', () => onDeviceSwitch(selectEl.value));
             }
-        }
-
-        // Isi grafik dengan 25 titik terakhir dari SQLite
-        if (Array.isArray(result.history) && result.history.length > 0) {
-            clearChartBuffer();
-            result.history.forEach(row => {
-                const tStr = new Date(row.created_at).toLocaleTimeString('id-ID');
-                pushDataToChart(
-                    tStr,
-                    Number(row.temperature ?? 0),
-                    Number(row.humidity ?? 0),
-                    Number(row.tds ?? 0),
-                    Number(row.ph ?? 0),
-                    Number(row.turbidity ?? 0),
-                    false
-                );
-            });
-            if (sensorChart) sensorChart.update('none');
-        }
-
-        // Tampilkan pembacaan sensor terakhir ke kartu
-        if (result.latest) {
-            renderSensorCards(result.latest);
-            syncControlToggles(result.latest);
-        }
-
-        // Muat log aktivitas tersimpan dari SQLite
-        if (Array.isArray(result.logs) && result.logs.length > 0 && typeof addActivityLog === 'function') {
-            const logList = document.getElementById('activityLog');
-            if (logList) logList.innerHTML = '';
-            // Balik urutan karena addActivityLog melakukan prepend()
-            result.logs.slice().reverse().forEach(item => {
-                addActivityLog(item.activity, item.created_at);
-            });
         }
     }
 
-    /**
-     * Inisialisasi klien MQTT dan event listeners
-     */
-    function initMQTT() {
-        if (!window.MQTT_CONFIG) {
-            console.error('[Dashboard] window.MQTT_CONFIG tidak ditemukan.');
+    function setText(id, val) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+    }
+
+    function showToast(message, type = 'info', duration = 3500) {
+        const container = document.getElementById('toastContainer');
+        if (!container) return;
+        const toast = document.createElement('div');
+        toast.className = `toast ${type}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+        setTimeout(() => {
+            if (toast.parentNode) toast.remove();
+        }, duration);
+    }
+
+    function drawChart() {
+        if (!canvas || !ctx || !sel) return;
+        const key = sel.value;
+        const legendEl = document.getElementById('chartLegend');
+        if (legendEl) legendEl.style.display = key === 'all' ? 'flex' : 'none';
+
+        const w = canvas.width;
+        const h = canvas.height;
+        const pad = 28;
+
+        const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+        const gridColor = isLight ? '#e2e8f0' : '#1e293b';
+        const labelColor = isLight ? '#64748b' : '#94a3b8';
+        const singleLineColor = isLight ? '#0284c7' : '#38bdf8';
+
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.strokeStyle = gridColor;
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 4; i++) {
+            const y = pad + (i * (h - 2 * pad)) / 4;
+            ctx.beginPath();
+            ctx.moveTo(pad, y);
+            ctx.lineTo(w - 10, y);
+            ctx.stroke();
+        }
+
+        if (key === 'all') {
+            const series = [
+                { key: 'ph', color: '#8b5cf6' },
+                { key: 'tds', color: '#10b981' },
+                { key: 'turb', color: '#f59e0b' },
+                { key: 'temp', color: '#ef4444' }
+            ];
+            let hasAny = false;
+            series.forEach(s => {
+                const data = hist[s.key] || [];
+                if (data.length < 2) return;
+                hasAny = true;
+                let minV = Math.min(...data);
+                let maxV = Math.max(...data);
+                if (maxV - minV < 0.5) {
+                    minV -= 0.5;
+                    maxV += 0.5;
+                }
+                ctx.strokeStyle = s.color;
+                ctx.lineWidth = 2.2;
+                ctx.beginPath();
+                data.forEach((v, i) => {
+                    const x = pad + (i * (w - pad - 14)) / (MAX_PTS - 1);
+                    const y = h - pad - ((v - minV) / (maxV - minV)) * (h - 2 * pad);
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                });
+                ctx.stroke();
+            });
+            if (hasAny) {
+                ctx.fillStyle = labelColor;
+                ctx.font = '11px sans-serif';
+                ctx.fillText('Max', 4, pad + 4);
+                ctx.fillText('Min', 4, h - pad + 4);
+            }
             return;
         }
 
-        try {
-            mqttClient = new MQTTClient(window.MQTT_CONFIG);
+        const data = hist[key] || [];
+        if (data.length < 2) return;
 
-            mqttClient.on('connected', () => {
-                updateMqttStatusUI('connected');
-                if (typeof showToast === 'function') {
-                    showToast('Terhubung ke HiveMQ Broker', 'success');
-                }
-            });
-
-            mqttClient.on('reconnecting', () => {
-                updateMqttStatusUI('connecting');
-            });
-
-            mqttClient.on('disconnected', () => {
-                updateMqttStatusUI('disconnected');
-                if (typeof showToast === 'function') {
-                    showToast('Koneksi MQTT terputus', 'danger');
-                }
-            });
-
-            mqttClient.on('sensorData', handleSensorData);
-            mqttClient.on('deviceStatus', handleDeviceStatus);
-            mqttClient.on('heartbeat', handleHeartbeat);
-
-            mqttClient.connect();
-        } catch (e) {
-            console.error('[Dashboard] Gagal memulai MQTT Client:', e);
-        }
-    }
-
-    function updateMqttStatusUI(status) {
-        if (typeof updateMqttStatus === 'function') {
-            updateMqttStatus(status);
-        }
-    }
-
-    function renderSensorCards(data) {
-        const temp = parseFloat(data.temperature ?? 0);
-        const hum = parseFloat(data.humidity ?? 0);
-        const tds = parseFloat(data.tds ?? 0);
-        const ph = parseFloat(data.ph ?? 0);
-        const turb = parseFloat(data.turbidity ?? 0);
-
-        if (typeof updateSensorCard === 'function') {
-            updateSensorCard('Suhu', temp, evaluateThreshold('temp', temp), 1);
-            updateSensorCard('Kelembapan', hum, evaluateThreshold('hum', hum), 1);
-            updateSensorCard('TDS', tds, evaluateThreshold('tds', tds), 1);
-            updateSensorCard('PH', ph, evaluateThreshold('ph', ph), 2);
-            updateSensorCard('Turbidity', turb, evaluateThreshold('turb', turb), 2);
-        }
-    }
-
-    /**
-     * Memproses data sensor masuk dari MQTT
-     */
-    function handleSensorData(data) {
-        lastMessageTime = Date.now();
-        setDeviceOnlineStatus(true);
-
-        const temp = parseFloat(data.temperature ?? 0);
-        const hum = parseFloat(data.humidity ?? 0);
-        const tds = parseFloat(data.tds ?? 0);
-        const ph = parseFloat(data.ph ?? 0);
-        const turb = parseFloat(data.turbidity ?? 0);
-
-        renderSensorCards(data);
-
-        const now = new Date();
-        const timeStr = now.toLocaleTimeString('id-ID');
-        const updateElem = document.getElementById('deviceLastUpdate');
-        if (updateElem) updateElem.textContent = timeStr;
-
-        if (data.uptime !== undefined) {
-            const uptimeElem = document.getElementById('deviceUptime');
-            if (uptimeElem) uptimeElem.textContent = formatUptime(data.uptime);
+        let minV = Math.min(...data);
+        let maxV = Math.max(...data);
+        if (maxV - minV < 0.5) {
+            minV -= 0.5;
+            maxV += 0.5;
         }
 
-        syncControlToggles(data);
-        pushDataToChart(timeStr, temp, hum, tds, ph, turb, true);
+        ctx.fillStyle = labelColor;
+        ctx.font = '12px sans-serif';
+        ctx.fillText(maxV.toFixed(1), 4, pad + 4);
+        ctx.fillText(minV.toFixed(1), 4, h - pad + 4);
 
-        saveSensorDataToBackend({
-            device_id: data.device_id || window.MQTT_CONFIG.device_id,
-            temperature: temp,
-            humidity: hum,
-            tds: tds,
-            ph: ph,
-            turbidity: turb,
-            relay1: data.relay1 ? 1 : 0,
-            relay2: data.relay2 ? 1 : 0,
-            buzzer_muted: data.buzzer_muted ? 1 : 0
+        ctx.strokeStyle = singleLineColor;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        data.forEach((v, i) => {
+            const x = pad + (i * (w - pad - 14)) / (MAX_PTS - 1);
+            const y = h - pad - ((v - minV) / (maxV - minV)) * (h - 2 * pad);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
         });
+        ctx.stroke();
     }
 
-    /**
-     * Sinkronisasi toggle kontrol dengan state dari payload sensor
-     */
-    function syncControlToggles(data) {
-        if (data.relay1 !== undefined) {
-            const toggle1 = document.getElementById('relay1Toggle');
-            const text1 = document.getElementById('relay1StatusText');
-            if (toggle1 && text1 && toggle1.checked !== Boolean(data.relay1)) {
-                toggle1.checked = Boolean(data.relay1);
-                text1.textContent = toggle1.checked ? 'ON' : 'OFF';
-            }
+    function computeStatus(ph, tds) {
+        if (ph < 6.0 || ph > 8.5 || tds > 500) return 'ALERT';
+        if ((ph >= 6.0 && ph < 6.5) || (ph > 8.0 && ph <= 8.5) || (tds >= 300 && tds <= 500)) return 'WARNING';
+        return 'NORMAL';
+    }
+
+    function applySensorPayload(d, pushHistory = true) {
+        const ph = Number(d.ph ?? 0);
+        const tds = Number(d.tds ?? 0);
+        const turb = Number(d.turbidity_voltage ?? d.turbidity ?? 0);
+        const rawTemp = d.water_temperature ?? d.temperature;
+        const tempValid = d.temp_valid !== false && rawTemp !== null && rawTemp !== undefined;
+        const temp = Number(rawTemp ?? 0);
+
+        setText('ph', ph.toFixed(2));
+        setText('tds', tds.toFixed(0));
+        setText('turb', turb.toFixed(2));
+        setText('temp', tempValid ? temp.toFixed(1) : 'ERR');
+
+        const badge = document.getElementById('statusBadge');
+        if (badge) {
+            const st = (d.status && ['NORMAL', 'WARNING', 'ALERT'].includes(String(d.status).toUpperCase()))
+                ? String(d.status).toUpperCase()
+                : computeStatus(ph, tds);
+            badge.textContent = st;
+            badge.className = 'badge ' + st;
         }
 
-        if (data.relay2 !== undefined) {
-            const toggle2 = document.getElementById('relay2Toggle');
-            const text2 = document.getElementById('relay2StatusText');
-            if (toggle2 && text2 && toggle2.checked !== Boolean(data.relay2)) {
-                toggle2.checked = Boolean(data.relay2);
-                text2.textContent = toggle2.checked ? 'ON' : 'OFF';
-            }
+        const uptimeVal = d.uptime_sec ?? d.uptime;
+        if (uptimeVal !== undefined && uptimeVal !== null) {
+            setText('uptime', `${Number(uptimeVal)}s`);
         }
 
-        if (data.buzzer_muted !== undefined) {
-            const toggleB = document.getElementById('buzzerToggle');
-            const textB = document.getElementById('buzzerStatusText');
-            const isBuzzerActive = !Boolean(data.buzzer_muted);
-            if (toggleB && textB && toggleB.checked !== isBuzzerActive) {
-                toggleB.checked = isBuzzerActive;
-                textB.textContent = isBuzzerActive ? 'Aktif' : 'Mute';
-            }
+        const timeVal = d.created_at ? new Date(Number(d.created_at)) : new Date();
+        setText('lastUpd', timeVal.toLocaleTimeString('id-ID'));
+
+        if (d.buzzer_muted !== undefined) {
+            updateBuzzerUI(Boolean(d.buzzer_muted));
+        }
+
+        if (pushHistory) {
+            hist.ph.push(ph);
+            hist.tds.push(tds);
+            hist.turb.push(turb);
+            if (tempValid) hist.temp.push(temp);
+
+            Object.keys(hist).forEach(k => {
+                if (hist[k].length > MAX_PTS) hist[k].shift();
+            });
+            drawChart();
         }
     }
 
-    /**
-     * Memproses status perangkat (online/offline, IP, RSSI, Uptime)
-     */
-    function handleDeviceStatus(data) {
-        lastMessageTime = Date.now();
-        const isOnline = data.status !== 'offline';
-        setDeviceOnlineStatus(isOnline);
-
-        const ipElem = document.getElementById('deviceIP');
-        const rssiElem = document.getElementById('deviceRSSI');
-        const uptimeElem = document.getElementById('deviceUptime');
-
-        if (ipElem && data.ip) ipElem.textContent = data.ip;
-        if (rssiElem && data.rssi !== undefined) rssiElem.textContent = data.rssi + ' dBm';
-        if (uptimeElem && data.uptime !== undefined) {
-            uptimeElem.textContent = formatUptime(data.uptime);
-        }
-    }
-
-    function handleHeartbeat() {
-        lastMessageTime = Date.now();
-        setDeviceOnlineStatus(true);
+    function updateBuzzerUI(muted) {
+        isMuted = muted;
+        const btn = document.getElementById('muteBtn');
+        if (!btn) return;
+        btn.textContent = isMuted ? 'Buzzer: MUTE' : 'Buzzer: AKTIF';
+        btn.className = isMuted ? 'btn-mute muted' : 'btn-mute';
     }
 
     function setDeviceOnlineStatus(online) {
         isDeviceOnline = online;
         const dot = document.getElementById('deviceStatusDot');
-        const text = document.getElementById('deviceStatus');
+        const txt = document.getElementById('deviceStatusText');
+        if (dot) dot.classList.toggle('online', online);
+        if (txt) {
+            txt.textContent = online ? 'Online' : 'Offline';
+            txt.style.color = online ? 'var(--ok)' : 'var(--alert)';
+        }
+    }
 
-        if (dot && text) {
-            if (online) {
-                dot.classList.add('online');
-                text.textContent = 'Online';
-                text.style.color = 'var(--success)';
-            } else {
-                dot.classList.remove('online');
-                text.textContent = 'Offline';
-                text.style.color = 'var(--danger)';
+    async function loadInitialDataFromDB(deviceId) {
+        if (!window.HistoryStore || !window.HistoryStore.getLatest) return;
+        const result = await window.HistoryStore.getLatest(deviceId, MAX_PTS);
+        if (!result || !result.ok) return;
+
+        if (result.device && result.device.last_seen) {
+            lastMessageTime = Number(result.device.last_seen);
+            const fresh = (Date.now() - lastMessageTime) <= 60000 && Boolean(result.device.is_online);
+            setDeviceOnlineStatus(fresh);
+            if (result.device.last_uptime !== null) {
+                setText('uptime', `${Number(result.device.last_uptime)}s`);
             }
         }
-    }
 
-    function evaluateThreshold(sensor, val) {
-        switch (sensor) {
-            case 'temp':
-                if (val >= 25 && val <= 30) return 'normal';
-                if ((val >= 20 && val < 25) || (val > 30 && val <= 35)) return 'warning';
-                return 'danger';
-            case 'hum':
-                if (val >= 40 && val <= 70) return 'normal';
-                if ((val >= 30 && val < 40) || (val > 70 && val <= 80)) return 'warning';
-                return 'danger';
-            case 'tds':
-                if (val < 300) return 'normal';
-                if (val >= 300 && val <= 500) return 'warning';
-                return 'danger';
-            case 'ph':
-                if (val >= 6.5 && val <= 8.0) return 'normal';
-                if ((val >= 6.0 && val < 6.5) || (val > 8.0 && val <= 8.5)) return 'warning';
-                return 'danger';
-            case 'turb':
-                if (val < 3.0) return 'normal';
-                if (val >= 3.0 && val <= 5.0) return 'warning';
-                return 'danger';
-            default:
-                return 'normal';
+        if (Array.isArray(result.history) && result.history.length > 0) {
+            hist.ph.length = 0;
+            hist.tds.length = 0;
+            hist.turb.length = 0;
+            hist.temp.length = 0;
+            result.history.forEach(row => {
+                hist.ph.push(Number(row.ph ?? 0));
+                hist.tds.push(Number(row.tds ?? 0));
+                hist.turb.push(Number(row.turbidity ?? 0));
+                if (row.temperature !== null && row.temperature !== undefined) {
+                    hist.temp.push(Number(row.temperature));
+                }
+            });
+            drawChart();
+        }
+
+        if (result.latest) {
+            applySensorPayload(result.latest, false);
         }
     }
 
-    function clearChartBuffer() {
-        chartHistory.labels.length = 0;
-        chartHistory.temperature.length = 0;
-        chartHistory.humidity.length = 0;
-        chartHistory.tds.length = 0;
-        chartHistory.ph.length = 0;
-        chartHistory.turbidity.length = 0;
-    }
+    function initMQTT() {
+        if (!window.MQTT_CONFIG) return;
+        try {
+            mqttClient = new MQTTClient(window.MQTT_CONFIG);
 
-    function pushDataToChart(timeStr, temp, hum, tds, ph, turb, redraw = true) {
-        if (!sensorChart) return;
+            mqttClient.on('connected', () => {
+                setText('mqttStat', 'TERHUBUNG');
+                const el = document.getElementById('mqttStat');
+                if (el) el.style.color = 'var(--ok)';
+                showToast('Terhubung ke broker MQTT', 'success');
+            });
 
-        if (chartHistory.labels.length >= MAX_CHART_POINTS) {
-            chartHistory.labels.shift();
-            chartHistory.temperature.shift();
-            chartHistory.humidity.shift();
-            chartHistory.tds.shift();
-            chartHistory.ph.shift();
-            chartHistory.turbidity.shift();
+            mqttClient.on('reconnecting', () => {
+                setText('mqttStat', 'MENGHUBUNGKAN...');
+                const el = document.getElementById('mqttStat');
+                if (el) el.style.color = 'var(--warn)';
+            });
+
+            mqttClient.on('disconnected', () => {
+                setText('mqttStat', 'TERPUTUS');
+                const el = document.getElementById('mqttStat');
+                if (el) el.style.color = 'var(--alert)';
+                showToast('Koneksi MQTT terputus', 'danger');
+            });
+
+            mqttClient.on('sensorData', (data) => {
+                lastMessageTime = Date.now();
+                setDeviceOnlineStatus(true);
+                applySensorPayload(data, true);
+
+                if (window.HistoryStore) {
+                    window.HistoryStore.add({
+                        device_id: data.device_id || window.MQTT_CONFIG.device_id,
+                        temperature: data.temp_valid === false ? null : (data.water_temperature ?? data.temperature ?? 0),
+                        humidity: 0,
+                        tds: data.tds ?? 0,
+                        ph: data.ph ?? 0,
+                        turbidity: data.turbidity_voltage ?? data.turbidity ?? 0,
+                        relay1: 0,
+                        relay2: 0,
+                        buzzer_muted: data.buzzer_muted ? 1 : 0
+                    });
+                }
+            });
+
+            mqttClient.on('deviceStatus', (data) => {
+                lastMessageTime = Date.now();
+                setDeviceOnlineStatus(data.status !== 'offline');
+                const up = data.uptime_sec ?? data.uptime;
+                if (up !== undefined) setText('uptime', `${Number(up)}s`);
+            });
+
+            mqttClient.on('heartbeat', (data) => {
+                lastMessageTime = Date.now();
+                setDeviceOnlineStatus(true);
+                const up = data.uptime_sec ?? data.uptime;
+                if (up !== undefined) setText('uptime', `${Number(up)}s`);
+            });
+
+            mqttClient.connect();
+        } catch (err) {
+            console.error('[Dashboard] Gagal memulai MQTT:', err.message);
         }
-
-        chartHistory.labels.push(timeStr);
-        chartHistory.temperature.push(temp);
-        chartHistory.humidity.push(hum);
-        chartHistory.tds.push(tds);
-        chartHistory.ph.push(ph);
-        chartHistory.turbidity.push(turb);
-
-        if (redraw) sensorChart.update('none');
-    }
-
-    function saveSensorDataToBackend(payload) {
-        if (window.HistoryStore) window.HistoryStore.add(payload);
     }
 
     function startHeartbeatMonitor() {
         setInterval(() => {
             if (!lastMessageTime) return;
-            const timeDiff = Date.now() - lastMessageTime;
-            if (timeDiff > 60000 && isDeviceOnline) {
+            if (Date.now() - lastMessageTime > 60000 && isDeviceOnline) {
                 setDeviceOnlineStatus(false);
-                if (typeof showToast === 'function') {
-                    showToast('Perangkat ESP32 terdeteksi Offline (Timeout)', 'warning');
-                }
+                showToast('Perangkat ESP32 terdeteksi Offline', 'warning');
             }
         }, 10000);
     }
 
-    function formatUptime(seconds) {
-        const sec = parseInt(seconds, 10);
-        if (isNaN(sec)) return '-';
-
-        const h = Math.floor(sec / 3600);
-        const m = Math.floor((sec % 3600) / 60);
-        const s = sec % 60;
-
-        if (h > 0) return `${h}j ${m}m`;
-        if (m > 0) return `${m}m ${s}d`;
-        return `${s}d`;
-    }
-
-    /**
-     * Reset tampilan kartu sensor saat beralih perangkat
-     */
-    function resetDeviceUI() {
-        ['Suhu', 'Kelembapan', 'TDS', 'PH', 'Turbidity'].forEach(id => {
-            const valEl = document.getElementById('value' + id);
-            const cardEl = document.getElementById('card' + id);
-            if (valEl) {
-                const unitEl = valEl.querySelector('.sensor-unit');
-                const unitText = unitEl ? unitEl.textContent : '';
-                valEl.innerHTML = `--<span class="sensor-unit">${unitText}</span>`;
-                valEl.classList.remove('normal', 'warning', 'danger');
-            }
-            if (cardEl) {
-                cardEl.classList.remove('status-normal', 'status-warning', 'status-danger');
-            }
-        });
-
-        const ipEl = document.getElementById('deviceIP');
-        const rssiEl = document.getElementById('deviceRSSI');
-        const uptimeEl = document.getElementById('deviceUptime');
-        const lastEl = document.getElementById('deviceLastUpdate');
-        if (ipEl) ipEl.textContent = '-';
-        if (rssiEl) rssiEl.textContent = '- dBm';
-        if (uptimeEl) uptimeEl.textContent = '-';
-        if (lastEl) lastEl.textContent = '-';
-    }
-
-    /**
-     * Mengirim perintah kontrol relay/buzzer ke ESP32 via MQTT.
-     * Mengembalikan boolean agar UI bisa membatalkan toggle jika gagal.
-     */
-    window.publishControl = function (action, state) {
-        const boolState = Boolean(state);
-
-        if (!mqttClient || !mqttClient.isConnected()) {
-            if (typeof showToast === 'function') {
-                showToast('Gagal mengirim perintah: MQTT belum terhubung', 'danger');
-            }
-            return false;
-        }
-
-        const success = mqttClient.publishControl(action, boolState);
-        if (success) {
-            const stateLabel = boolState ? 'ON' : 'OFF';
-            if (typeof showToast === 'function') {
-                showToast(`Perintah ${action.toUpperCase()} ${stateLabel} terkirim`, 'info');
-            }
-            return true;
-        }
-        return false;
-    };
-
-    /**
-     * Beralih perangkat pada dashboard multi-device
-     */
-    window.onDeviceSwitch = function (newDeviceId) {
+    function onDeviceSwitch(newDeviceId) {
         if (!mqttClient) return;
-
         mqttClient.unsubscribe();
         mqttClient.deviceId = newDeviceId;
         window.MQTT_CONFIG.device_id = newDeviceId;
@@ -568,21 +379,37 @@
         setDeviceOnlineStatus(false);
         lastMessageTime = 0;
 
-        clearChartBuffer();
-        if (sensorChart) sensorChart.update();
-        resetDeviceUI();
+        hist.ph.length = 0;
+        hist.tds.length = 0;
+        hist.turb.length = 0;
+        hist.temp.length = 0;
+        drawChart();
 
-        // Update nama & ID perangkat dari config
+        setText('ph', '--');
+        setText('tds', '--');
+        setText('turb', '--');
+        setText('temp', '--');
+        setText('uptime', '0s');
+        setText('lastUpd', '--');
+
         const matched = (window.DEVICES || []).find(d => d.device_id === newDeviceId);
-        const devNameElem = document.getElementById('deviceName');
-        const devIdElem = document.getElementById('deviceId');
-        if (devNameElem && matched) devNameElem.textContent = matched.name;
-        if (devIdElem) devIdElem.textContent = newDeviceId;
+        setText('deviceName', matched ? (matched.name || newDeviceId) : newDeviceId);
+        setText('deviceId', newDeviceId);
 
-        // Bersihkan log sesi dan muat data terakhir dari SQLite untuk device baru
-        const logList = document.getElementById('activityLog');
-        if (logList) logList.innerHTML = '<li class="log-empty">Belum ada aktivitas tercatat.</li>';
         loadInitialDataFromDB(newDeviceId);
-    };
+    }
 
+    window.toggleBuzzer = function () {
+        if (!mqttClient || !mqttClient.isConnected()) {
+            showToast('MQTT belum terhubung', 'danger');
+            return;
+        }
+        // Jika saat ini mute -> kirim state=true (AKTIF), jika aktif -> kirim state=false (MUTE)
+        const nextActive = isMuted;
+        const ok = mqttClient.publishControl('buzzer', nextActive);
+        if (ok) {
+            updateBuzzerUI(!nextActive);
+            showToast(nextActive ? 'Buzzer diaktifkan' : 'Buzzer di-mute', 'info');
+        }
+    };
 })();

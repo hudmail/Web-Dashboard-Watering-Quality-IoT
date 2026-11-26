@@ -154,9 +154,23 @@ class MqttCollector extends EventEmitter {
             this.stats.lastMessageAt = Date.now();
 
             if (channel === 'data') {
-                payload.device_id = deviceId;
+                const tempVal = payload.temp_valid === false
+                    ? null
+                    : (payload.water_temperature ?? payload.temperature ?? 0);
+                const normalized = {
+                    device_id: deviceId,
+                    temperature: tempVal,
+                    humidity: Number(payload.humidity ?? 0),
+                    tds: Number(payload.tds ?? 0),
+                    ph: Number(payload.ph ?? 0),
+                    turbidity: Number(payload.turbidity_voltage ?? payload.turbidity ?? 0),
+                    relay1: payload.relay1 ? 1 : 0,
+                    relay2: payload.relay2 ? 1 : 0,
+                    buzzer_muted: payload.buzzer_muted ? 1 : 0,
+                    uptime: payload.uptime_sec ?? payload.uptime
+                };
                 const res = this.db.insertSensorData(
-                    payload,
+                    normalized,
                     this.historyIntervalSec,
                     this.historyMaxRows,
                     false
