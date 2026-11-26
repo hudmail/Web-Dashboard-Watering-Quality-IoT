@@ -1,0 +1,12 @@
+services:
+  iot-dashboard:
+    build: .
+    container_name: iot-dashboard
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "8080:8080"
+    volumes:
+      # Data SQLite persisten meskipun container di-restart atau di-rebuild
+      - ./data:/app/data
