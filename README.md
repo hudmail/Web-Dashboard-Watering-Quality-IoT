@@ -1,20 +1,26 @@
-# IoT Water Quality Dashboard (Node.js + SQLite + MQTT)
+# Water Quality Monitoring Dashboard (Node.js + SQLite + MQTT + Telegram)
 
-Dashboard monitoring dan kontrol kualitas air berbasis **ESP32 + HiveMQ (Self-Hosted atau HiveMQ Cloud)** dengan database **SQLite** permanen.
+Dashboard monitoring dan kontrol kualitas air berbasis **ESP32 + HiveMQ (Self-Hosted atau HiveMQ Cloud)** dengan database **SQLite** permanen dan **Bot Telegram**.
 Backend Node.js dilengkapi **MQTT Collector & Relay 24/7** sehingga:
-1. Data sensor, status perangkat, dan log aktivitas tetap terekam ke database meskipun seluruh tab browser ditutup.
-2. Browser dapat terhubung lewat **Server Relay (`/api/stream` & `/api/control`)** menggunakan koneksi port `1883`/`8883` milik server tanpa mewajibkan broker membuka port WebSocket.
+1. Data sensor, status perangkat, dan log aktivitas tetap terekam ke SQLite meskipun seluruh tab browser ditutup.
+2. Browser terhubung lewat **Server Relay (`/api/stream` & `/api/control`)** menggunakan koneksi port `1883`/`8883` milik server tanpa mewajibkan broker membuka port WebSocket.
 
 ---
 
 ## Fitur
 
-- **Perekaman 24/7 ke SQLite (`data/iot_dashboard.db`)**: Collector server berlangganan topik `esp32/+/data`, `esp32/+/status`, `esp32/+/heartbeat`, dan `esp32/+/control`. Data tidak hilang saat browser ditutup atau berpindah perangkat.
-- **Mode Koneksi Fleksibel**: Mendukung mode **`relay`** (default via server Node.js) maupun mode **`direct`** (WebSocket `ws`/`wss` langsung dari browser).
-- **Realtime Monitoring**: Suhu, kelembapan, TDS, pH, kekeruhan (Turbidity), status Online/Offline, IP, RSSI, uptime, dan grafik tren Chart.js.
-- **Kontrol Aktuator**: Relay 1, Relay 2, dan Buzzer (Mute/Aktif) dengan pencatatan log aktivitas otomatis ke database.
-- **Riwayat Lengkap (`history.html`)**: Filter tanggal & perangkat, ringkasan statistik rata-rata, grafik historis, paginasi, ekspor CSV lengkap, dan hapus riwayat.
-- **Mode Gelap/Terang** & tampilan responsif untuk HP maupun desktop.
+- **Monitoring 4 Sensor Utama (`index.html`)**:
+  - **pH Air** (*Skala 0 - 14*)
+  - **TDS** (*ppm — Estimasi Konduktivitas*)
+  - **Kekeruhan / Turbidity** (*V — Tegangan Sensor Asli*)
+  - **Suhu Air** (*°C — DS18B20 Waterproof*, menampilkan `ERR` bila `temp_valid: false`)
+- **Grafik Tren Real-Time (30 Sampel Terakhir)**: Menu utama **`Semua Sensor (Gabungan)`** menampilkan 4 sensor dalam 1 grafik beserta legenda warna, serta pilihan tampilan per sensor.
+- **Status & Kontrol**: Badge kondisi (`NORMAL` / `WARNING` / `ALERT`), status perangkat Online/Offline, dan kontrol **Buzzer** (`AKTIF` / `MUTE`).
+- **Perekaman 24/7 ke SQLite (`data/iot_dashboard.db`)**: Collector server berlangganan topik `esp32/+/data`, `esp32/+/status`, `esp32/+/heartbeat`, dan `esp32/+/control`.
+- **Riwayat Lengkap (`history.html`)**: Filter tanggal & perangkat, ringkasan rata-rata statistik, grafik historis Chart.js, paginasi (25 baris/halaman), ekspor CSV lengkap, dan hapus riwayat.
+- **Bot Telegram (`@BotFather`)**: Cek data terbaru (`/status`), statistik 24 jam (`/riwayat`), kontrol buzzer (`/mute`, `/unmute`), tombol inline interaktif, dan notifikasi peringatan otomatis.
+- **Mode Gelap/Terang**: Tema Light/Dark tersimpan di `localStorage` dan sinkron antara `index.html` dan `history.html`.
+- **Firmware ESP32 (`firmware/`)**: Proyek PlatformIO siap pakai untuk ESP32 DevKit V1 (DS18B20, pH, TDS, Turbidity, LCD I2C, LED indikator, Buzzer, dan buffer offline).
 
 ---
 
@@ -22,25 +28,34 @@ Backend Node.js dilengkapi **MQTT Collector & Relay 24/7** sehingga:
 
 ```text
 iot-dashboard-static/
-├── server.js             # Web server Express, REST API (/api/*), SSE stream & startup collector
+├── server.js             # Web server Express, REST API (/api/*), SSE stream & startup worker
 ├── db.js                 # Manajer database SQLite (menggunakan node:sqlite bawaan Node 24)
 ├── mqtt-collector.js     # Worker MQTT 24/7 (subscribe esp32/# & publish kontrol)
-├── .env                  # <-- Satu-satunya file konfigurasi yang perlu diedit
+├── telegram-bot.js       # Bot Telegram long-polling (@BotFather) + alert otomatis
+├── .env                  # <-- Satu-satunya file konfigurasi utama yang perlu diedit
 ├── .env.example          # Template contoh .env
-├── config.js             # Fallback konfigurasi jika dijalankan tanpa backend Node.js
+├── config.js             # Fallback konfigurasi jika dijalankan statis tanpa Node.js
 ├── package.json
 ├── Dockerfile            # Image node:24-alpine
 ├── docker-compose.yml    # Konfigurasi Docker dengan volume data SQLite persisten
+├── LICENSE               # MIT License
 ├── data/
 │   └── iot_dashboard.db  # File database SQLite (otomatis dibuat saat server pertama kali jalan)
-├── index.html            # Dashboard realtime
-├── history.html          # Riwayat data dari SQLite
-└── assets/
-    ├── css/style.css
-    └── js/
-        ├── mqtt-client.js # Mendukung mode 'relay' (SSE) dan 'direct' (mqtt.js)
-        ├── dashboard.js
-        └── store.js       # Terhubung ke REST API SQLite (fallback ke localStorage bila tanpa backend)
+├── index.html            # Dashboard realtime (4 sensor + grafik gabungan + kontrol buzzer)
+├── history.html          # Riwayat data dari SQLite (filter, statistik, grafik, CSV)
+├── assets/
+│   ├── css/style.css     # Stylesheet tambahan
+│   └── js/
+│       ├── mqtt-client.js # Mendukung mode 'relay' (SSE) dan 'direct' (mqtt.js)
+│       ├── dashboard.js   # Logika UI dashboard, grafik canvas & kontrol buzzer
+│       └── store.js       # Terhubung ke REST API SQLite (fallback ke localStorage bila tanpa backend)
+└── firmware/             # Proyek PlatformIO ESP32 DevKit V1
+    ├── platformio.ini
+    ├── README.md
+    ├── include/
+    │   ├── config.h
+    │   └── secrets.example.h
+    └── src/main.cpp
 ```
 
 ---
@@ -49,18 +64,18 @@ iot-dashboard-static/
 
 Database tersimpan secara lokal di:
 ```text
-iot-dashboard-static/data/iot_dashboard.db
+data/iot_dashboard.db
 ```
 *(Saat server berjalan aktif dengan mode WAL, file pendamping `iot_dashboard.db-wal` dan `iot_dashboard.db-shm` dapat muncul sementara dan otomatis digabung saat server berhenti).*
 
 Tabel di dalam `iot_dashboard.db`:
 - **`devices`**: Daftar perangkat (`device_id`, `device_name`, `last_ip`, `last_rssi`, `last_uptime`, `last_seen`, `is_online`).
 - **`sensor_data`**: Riwayat nilai `temperature`, `humidity`, `tds`, `ph`, `turbidity`, `relay1`, `relay2`, `buzzer_muted`, `created_at`.
-- **`activity_logs`**: Log status perangkat online/offline dan perintah kontrol relay/buzzer.
+- **`activity_logs`**: Log status perangkat online/offline dan perintah kontrol.
 
 **Cara melihat / backup database:**
-- **Melihat isi**: Buka `data/iot_dashboard.db` menggunakan aplikasi gratis seperti [DB Browser for SQLite](https://sqlitebrowser.org/) atau ekstensi VS Code (*SQLite Viewer*).
-- **Backup**: Cukup salin file `data/iot_dashboard.db` (disarankan saat server dihentikan sementara).
+- **Melihat isi**: Buka `data/iot_dashboard.db` dengan [DB Browser for SQLite](https://sqlitebrowser.org/) atau ekstensi VS Code (*SQLite Viewer*), atau lihat langsung melalui `history.html`.
+- **Backup**: Salin file `data/iot_dashboard.db` (disarankan saat server dihentikan sementara).
 
 ---
 
@@ -86,16 +101,21 @@ MQTT_PROTOCOL=ws
 MQTT_WS_PORT=8000
 MQTT_PATH=/mqtt
 
-DEVICE_ID=esp32-water-quality
-DEVICES=esp32-water-quality:ESP32 Sensor Utama
+DEVICE_ID=water_quality_01
+DEVICES=water_quality_01:ESP32 Sensor Utama
 
 HISTORY_INTERVAL_SEC=60
 HISTORY_MAX_ROWS=10000
+
+# Bot Telegram (@BotFather)
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_ALLOWED_CHAT_IDS=
+TELEGRAM_ALERT_ENABLED=true
 ```
 
-> - Untuk multi-perangkat, pisahkan dengan koma di `DEVICES`, misalnya: `DEVICES=esp32-water-quality:ESP32 Sensor Utama,esp32-002:ESP32 Kolam 2`.
-> - Setelah mengubah `.env`, cukup restart server (`Ctrl+C` lalu `npm start`, atau `docker compose up -d`).
-> - Di mode `relay`, username & password MQTT tidak dikirim ke browser (`/.env` juga diblokir dari akses HTTP).
+> - Untuk multi-perangkat, pisahkan dengan koma di `DEVICES`, misalnya: `DEVICES=water_quality_01:ESP32 Sensor Utama,esp32-002:ESP32 Kolam 2`.
+> - Setelah mengubah `.env`, restart server (`Ctrl+C` lalu `npm start`, atau `docker compose up -d`).
+> - Di mode `relay`, `username` & `password` MQTT tidak dikirim ke browser (`/.env` juga diblokir dari akses HTTP).
 
 ---
 
@@ -105,10 +125,10 @@ Dashboard mendeteksi perangkat **Online** ketika ada pesan masuk pada topik beri
 
 | Arah | Topik | Contoh Payload JSON |
 |---|---|---|
-| ESP32 → Broker | `esp32/<device_id>/data` | `{"device_id":"esp32-001","temperature":27.5,"humidity":65.2,"tds":320,"ph":7.25,"turbidity":2.45,"relay1":true,"relay2":false,"buzzer_muted":false,"uptime":12345}` |
-| ESP32 → Broker | `esp32/<device_id>/status` | `{"device_id":"esp32-001","status":"online","ip":"192.168.1.50","rssi":-58,"uptime":12345}` |
-| ESP32 → Broker | `esp32/<device_id>/heartbeat` | `{"device_id":"esp32-001","uptime":12345}` |
-| Dashboard → ESP32 | `esp32/<device_id>/control` | `{"action":"relay1","state":true}` (atau `"relay2"`, `"buzzer"`) |
+| ESP32 → Broker | `esp32/<device_id>/data` | `{"device_id":"esp32-water-quality","ph":7.25,"tds":320,"turbidity_voltage":3.45,"water_temperature":27.5,"temp_valid":true,"status":"NORMAL","buzzer_muted":false,"uptime_sec":12345}` |
+| ESP32 → Broker | `esp32/<device_id>/status` | `{"device_id":"esp32-water-quality","status":"online","ip":"192.168.1.50","rssi":-58,"uptime":12345}` |
+| ESP32 → Broker | `esp32/<device_id>/heartbeat` | `{"device_id":"esp32-water-quality","uptime":12345}` |
+| Dashboard/Bot → ESP32 | `esp32/<device_id>/control` | `{"action":"buzzer","state":true}` (`true` = AKTIF, `false` = MUTE) |
 
 > Jika tidak ada pesan dari perangkat selama **60 detik**, status perangkat di dashboard otomatis berubah menjadi **Offline**.
 
@@ -136,44 +156,70 @@ docker compose up -d --build
 
 Folder `./data` di-mount ke `/app/data` di dalam container sehingga database `iot_dashboard.db` tetap aman saat container di-restart atau di-update.
 
+### Firmware ESP32 (PlatformIO)
+
+Lihat panduan lengkap di [`firmware/README.md`](firmware/README.md):
+1. Buka folder `firmware/` di VS Code dengan ekstensi **PlatformIO**.
+2. Salin `firmware/include/secrets.example.h` menjadi `firmware/include/secrets.h`, lalu isi Wi-Fi dan kredensial MQTT.
+3. Pastikan `DEVICE_ID` di `firmware/include/config.h` sama dengan `DEVICE_ID` di `.env` server.
+4. Build & upload ke ESP32 DevKit V1.
+
 ---
 
 ## 4. Endpoint REST API (Backend)
 
 | Method & Endpoint | Fungsi |
 |---|---|
-| `GET /api/health` | Status server, path database SQLite, dan status koneksi MQTT Collector |
+| `GET /api/health` | Status server, path database SQLite, status MQTT Collector & status Bot Telegram |
 | `GET /api/devices` | Daftar perangkat & status terakhir (`is_online`, `last_ip`, `last_rssi`, `last_seen`) |
-| `GET /api/latest?device_id=...` | Data sensor terakhir, 25 titik grafik terbaru, dan 50 log aktivitas terbaru |
+| `GET /api/latest?device_id=...` | Data sensor terakhir dan hingga 30 titik grafik terbaru |
 | `GET /api/history?device_id=...` | Data riwayat berpaginasi + rata-rata statistik (`all=1` untuk unduh CSV) |
 | `DELETE /api/history?device_id=...` | Menghapus riwayat `sensor_data` |
 | `GET /api/stream` | Aliran event real-time (SSE) status MQTT & pesan sensor ke browser |
-| `POST /api/control` | Mengirim perintah kontrol relay/buzzer lewat Collector server |
+| `POST /api/control` | Mengirim perintah kontrol buzzer lewat Collector server |
 | `GET /api/logs` / `POST /api/logs` | Membaca atau menambah log aktivitas |
 | `POST /api/sensor` | Fallback penyimpanan data sensor dari browser |
 
 ---
 
-## 5. Keamanan (Penting)
+## 5. Bot Telegram (`@BotFather`)
 
-- **Gunakan user MQTT khusus**: Jika memakai `connection_mode: 'direct'`, kredensial di `config.js` terbaca oleh browser. Buat user HiveMQ dengan izin terbatas hanya untuk topik `esp32/#` (jangan gunakan akun admin utama). Dengan `connection_mode: 'relay'`, browser tidak perlu terhubung langsung ke broker.
+Dashboard dapat dipantau dan dikontrol langsung lewat Telegram (menggunakan long-polling tanpa perlu domain/port publik):
+
+1. Buka Telegram, cari **`@BotFather`**, kirim `/newbot`, lalu ikuti petunjuk hingga mendapatkan **Bot Token**.
+2. Masukkan token ke file `.env`:
+   ```env
+   TELEGRAM_BOT_TOKEN=123456789:ABCdef...
+   TELEGRAM_ALLOWED_CHAT_IDS=
+   TELEGRAM_ALERT_ENABLED=true
+   ```
+3. Restart server (`npm start`), buka bot Anda di Telegram, lalu kirim `/id` untuk melihat **Chat ID** Anda.
+4. Masukkan Chat ID tersebut ke `TELEGRAM_ALLOWED_CHAT_IDS=` di `.env` lalu restart server agar hanya akun Anda yang bisa mengakses bot dan menerima notifikasi otomatis saat status air **WARNING / ALERT**.
+
+Perintah bot: `/start`, `/status`, `/riwayat`, `/mute`, `/unmute`, `/buzzer on|off`, `/id`.
+
+---
+
+## 6. Keamanan (Penting)
+
+- **Gunakan mode `relay` & `.env`**: Pada mode `relay` (default), kredensial MQTT di `.env` tidak pernah dikirim ke browser dan akses HTTP ke `/.env`, `/server.js`, `/db.js`, `/telegram-bot.js`, serta `/data/*` diblokir (`404`).
+- **Jika memakai mode `direct`**: Kredensial dapat terbaca browser—buat user HiveMQ khusus dengan izin terbatas hanya pada topik `esp32/#`.
 - **Akses Publik**: Dashboard tidak memiliki login bawaan. Jika diekspos ke internet, lindungi dengan Nginx Basic Auth, Cloudflare Access, atau akses melalui Tailscale/VPN.
 
 ---
 
-## 6. Troubleshooting
+## 7. Troubleshooting
 
 | Gejala | Penyebab / Solusi |
 |---|---|
-| Collector error `ECONNREFUSED ...:8883` | Broker lokal/self-hosted Anda memakai port `1883` tanpa TLS. Set `collector_protocol: 'mqtt'` dan `port_tcp: '1883'` di `config.js`. |
-| Collector terhubung, tapi browser "Terputus" | Pastikan `connection_mode: 'relay'` di `config.js` lalu restart `npm start`. (Mode `direct` butuh port WebSocket broker seperti `8000` atau `8884` aktif). |
-| Client ID terlihat Active di HiveMQ, tapi dashboard "Offline" | Perangkat belum mempublish pesan ke topik `esp32/<device_id>/data`, `/status`, atau `/heartbeat`. Pastikan topik & `device_id` cocok dengan `config.js`. |
+| Collector error `ECONNREFUSED ...:8883` | Broker lokal/self-hosted Anda memakai port `1883` tanpa TLS. Set `MQTT_COLLECTOR_PROTOCOL=mqtt` dan `MQTT_TCP_PORT=1883` di `.env`. |
+| Collector terhubung, tapi browser "TERPUTUS" | Pastikan `MQTT_CONNECTION_MODE=relay` di `.env` lalu restart `npm start`. (Mode `direct` butuh port WebSocket broker seperti `8000` atau `8884` aktif). |
+| Client ID terlihat Active di HiveMQ, tapi dashboard "Offline" | Perangkat belum mempublish pesan ke topik `esp32/<device_id>/data`, `/status`, atau `/heartbeat`. Pastikan topik & `DEVICE_ID` cocok dengan `.env`. |
 | Browser ditutup tapi data tidak masuk | Pastikan proses `node server.js` (atau container Docker) tetap berjalan dan log `[Collector] Terhubung ke broker HiveMQ!` muncul. |
-| Data tidak muncul setelah edit `config.js` | Restart server (`Ctrl+C` lalu `npm start`) agar Collector memuat konfigurasi baru, lalu refresh browser. |
+| Data tidak berubah setelah edit `.env` | Restart server (`Ctrl+C` lalu `npm start`) agar konfigurasi baru dimuat, lalu refresh browser. |
 
 ---
 
 ## Lisensi
 
 Proyek ini dirilis di bawah lisensi **MIT License** — lihat file [`LICENSE`](LICENSE) untuk detail lengkap.
-

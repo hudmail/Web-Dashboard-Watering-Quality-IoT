@@ -26,6 +26,7 @@ if (fs.existsSync(envFilePath) && typeof process.loadEnvFile === 'function') {
 const express = require('express');
 const IoTDatabase = require('./db');
 const MqttCollector = require('./mqtt-collector');
+const TelegramBot = require('./telegram-bot');
 
 /**
  * Mem-parsing daftar perangkat dari ENV `DEVICES`
@@ -117,6 +118,17 @@ const collector = new MqttCollector({
 });
 collector.start();
 
+// Jalankan Bot Telegram (opsional jika TELEGRAM_BOT_TOKEN diisi di .env)
+const telegramBot = new TelegramBot({
+    token: process.env.TELEGRAM_BOT_TOKEN || '',
+    allowedChatIds: (process.env.TELEGRAM_ALLOWED_CHAT_IDS || '').split(','),
+    alertEnabled: String(process.env.TELEGRAM_ALERT_ENABLED || 'true').toLowerCase() !== 'false',
+    defaultDeviceId: config.mqttConfig.device_id,
+    db,
+    collector
+});
+telegramBot.start();
+
 // Inisialisasi Express HTTP Server
 const app = express();
 app.use(express.json({ limit: '256kb' }));
@@ -157,7 +169,8 @@ app.get('/api/health', (req, res) => {
         ok: true,
         database: 'sqlite',
         db_path: DB_PATH,
-        collector: collector.getStatus()
+        collector: collector.getStatus(),
+        telegram: telegramBot.getStatus()
     });
 });
 
@@ -299,7 +312,7 @@ app.post('/api/control', (req, res) => {
 });
 
 // Sajikan file statis frontend (kecuali file sensitif backend/database)
-const BLOCKED_FILES = new Set(['/server.js', '/db.js', '/mqtt-collector.js', '/package.json', '/package-lock.json', '/Dockerfile', '/docker-compose.yml', '/.env', '/.env.example', '/.gitignore']);
+const BLOCKED_FILES = new Set(['/server.js', '/db.js', '/mqtt-collector.js', '/telegram-bot.js', '/package.json', '/package-lock.json', '/Dockerfile', '/docker-compose.yml', '/.env', '/.env.example', '/.gitignore']);
 app.use((req, res, next) => {
     if (BLOCKED_FILES.has(req.path) || req.path.startsWith('/data/')) {
         return res.status(404).send('Not Found');
@@ -319,6 +332,7 @@ const server = app.listen(PORT, () => {
 // Graceful shutdown
 function shutdown() {
     console.log('\n[Server] Menutup server dan koneksi SQLite...');
+    telegramBot.stop();
     collector.stop();
     server.close(() => {
         db.close();
