@@ -87,9 +87,9 @@ Seluruh pengaturan cukup diubah di satu file: [`.env`](.env) (salin dari [`.env.
 PORT=8080
 DB_PATH=./data/iot_dashboard.db
 
-MQTT_HOST=100.114.125.22
-MQTT_USER=admin
-MQTT_PASS=hivemq
+MQTT_HOST=xxxxxxxx.s1.eu.hivemq.cloud
+MQTT_USER=username_hivemq
+MQTT_PASS=password_hivemq
 
 # Broker lokal/Tailscale (mqtt / 1883) atau HiveMQ Cloud (mqtts / 8883)
 MQTT_COLLECTOR_PROTOCOL=mqtt
@@ -101,8 +101,8 @@ MQTT_PROTOCOL=ws
 MQTT_WS_PORT=8000
 MQTT_PATH=/mqtt
 
-DEVICE_ID=water_quality_01
-DEVICES=water_quality_01:ESP32 Sensor Utama
+DEVICE_ID=esp32-water-quality
+DEVICES=esp32-water-quality:ESP32 Sensor Utama
 
 HISTORY_INTERVAL_SEC=60
 HISTORY_MAX_ROWS=10000
@@ -113,7 +113,7 @@ TELEGRAM_ALLOWED_CHAT_IDS=
 TELEGRAM_ALERT_ENABLED=true
 ```
 
-> - Untuk multi-perangkat, pisahkan dengan koma di `DEVICES`, misalnya: `DEVICES=water_quality_01:ESP32 Sensor Utama,esp32-002:ESP32 Kolam 2`.
+> - Untuk multi-perangkat, pisahkan dengan koma di `DEVICES`, misalnya: `DEVICES=esp32-water-quality:ESP32 Sensor Utama,esp32-002:ESP32 Kolam 2`.
 > - Setelah mengubah `.env`, restart server (`Ctrl+C` lalu `npm start`, atau `docker compose up -d`).
 > - Di mode `relay`, `username` & `password` MQTT tidak dikirim ke browser (`/.env` juga diblokir dari akses HTTP).
 
