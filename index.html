@@ -224,12 +224,33 @@
       border-color: var(--accent);
     }
 
+    .chart-wrap {
+      position: relative;
+      width: 100%;
+    }
+
     canvas {
       width: 100%;
-      height: 190px;
+      height: 220px;
       display: block;
       background: var(--canvas-bg);
       border-radius: 8px;
+    }
+
+    .chart-tooltip {
+      position: absolute;
+      display: none;
+      pointer-events: none;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.78rem;
+      color: var(--text);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+      z-index: 20;
+      white-space: nowrap;
+      line-height: 1.5;
     }
 
     .chart-legend {
@@ -383,8 +404,9 @@
     </div>
     <div class="card">
       <div class="label">Kekeruhan (Turbidity)</div>
-      <div class="val"><span id="turb">--</span> <span class="unit">V</span></div>
-      <div class="unit">Tegangan Sensor Asli</div>
+      <div class="val"><span id="turbNtu">--</span> <span class="unit">NTU</span></div>
+      <div class="unit">Tingkat Kekeruhan Air</div>
+      <div class="unit" id="turbVoltRow">Tegangan: <span id="turb">--</span> V</div>
     </div>
     <div class="card">
       <div class="label">Suhu Air</div>
@@ -400,15 +422,19 @@
         <option value="all" selected>Semua Sensor (Gabungan)</option>
         <option value="ph">pH (0 - 14)</option>
         <option value="tds">TDS (ppm)</option>
-        <option value="turb">Turbidity (Volt)</option>
+        <option value="ntu">Turbidity (NTU)</option>
         <option value="temp">Suhu Air (&deg;C)</option>
+        <option value="turb">Tegangan Turbidity (V)</option>
       </select>
     </div>
-    <canvas id="trendCanvas" width="800" height="190"></canvas>
+    <div class="chart-wrap">
+      <canvas id="trendCanvas"></canvas>
+      <div id="chartTooltip" class="chart-tooltip"></div>
+    </div>
     <div id="chartLegend" class="chart-legend">
       <span class="leg"><i style="background:#8b5cf6"></i>pH (0-14)</span>
       <span class="leg"><i style="background:#10b981"></i>TDS (ppm)</span>
-      <span class="leg"><i style="background:#f59e0b"></i>Turbidity (V)</span>
+      <span class="leg"><i style="background:#f59e0b"></i>Turbidity (NTU)</span>
       <span class="leg"><i style="background:#ef4444"></i>Suhu Air (&deg;C)</span>
     </div>
   </section>

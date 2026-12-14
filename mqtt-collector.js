@@ -154,16 +154,18 @@ class MqttCollector extends EventEmitter {
             this.stats.lastMessageAt = Date.now();
 
             if (channel === 'data') {
-                const tempVal = payload.temp_valid === false
-                    ? null
-                    : (payload.water_temperature ?? payload.temperature ?? 0);
+                const rawTemp = payload.water_temperature ?? payload.temperature;
+                const tempInvalid = payload.temp_valid === false || rawTemp === null || rawTemp === undefined || Number(rawTemp) <= -50 || Number(rawTemp) > 85;
+                const tempVal = tempInvalid ? null : Number(rawTemp);
+                const turbVolt = Number(payload.turbidity_voltage ?? payload.turbidity ?? 0);
                 const normalized = {
                     device_id: deviceId,
                     temperature: tempVal,
                     humidity: Number(payload.humidity ?? 0),
                     tds: Number(payload.tds ?? 0),
                     ph: Number(payload.ph ?? 0),
-                    turbidity: Number(payload.turbidity_voltage ?? payload.turbidity ?? 0),
+                    turbidity: turbVolt,
+                    turbidity_ntu: payload.turbidity_ntu ?? null,
                     relay1: payload.relay1 ? 1 : 0,
                     relay2: payload.relay2 ? 1 : 0,
                     buzzer_muted: payload.buzzer_muted ? 1 : 0,

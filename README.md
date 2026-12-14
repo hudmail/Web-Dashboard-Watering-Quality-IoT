@@ -70,7 +70,7 @@ data/iot_dashboard.db
 
 Tabel di dalam `iot_dashboard.db`:
 - **`devices`**: Daftar perangkat (`device_id`, `device_name`, `last_ip`, `last_rssi`, `last_uptime`, `last_seen`, `is_online`).
-- **`sensor_data`**: Riwayat nilai `temperature`, `humidity`, `tds`, `ph`, `turbidity`, `relay1`, `relay2`, `buzzer_muted`, `created_at`.
+- **`sensor_data`**: Riwayat nilai `temperature`, `humidity`, `tds`, `ph`, `turbidity`, `turbidity_ntu`, `relay1`, `relay2`, `buzzer_muted`, `created_at`.
 - **`activity_logs`**: Log status perangkat online/offline dan perintah kontrol.
 
 **Cara melihat / backup database:**
@@ -125,7 +125,7 @@ Dashboard mendeteksi perangkat **Online** ketika ada pesan masuk pada topik beri
 
 | Arah | Topik | Contoh Payload JSON |
 |---|---|---|
-| ESP32 → Broker | `esp32/<device_id>/data` | `{"device_id":"esp32-water-quality","ph":7.25,"tds":320,"turbidity_voltage":3.45,"water_temperature":27.5,"temp_valid":true,"status":"NORMAL","buzzer_muted":false,"uptime_sec":12345}` |
+| ESP32 → Broker | `esp32/<device_id>/data` | `{"device_id":"esp32-water-quality","ph":7.25,"tds":320,"turbidity_voltage":3.45,"turbidity_ntu":245.3,"water_temperature":27.5,"temp_valid":true,"status":"NORMAL","buzzer_muted":false,"uptime_sec":12345}` |
 | ESP32 → Broker | `esp32/<device_id>/status` | `{"device_id":"esp32-water-quality","status":"online","ip":"192.168.1.50","rssi":-58,"uptime":12345}` |
 | ESP32 → Broker | `esp32/<device_id>/heartbeat` | `{"device_id":"esp32-water-quality","uptime":12345}` |
 | Dashboard/Bot → ESP32 | `esp32/<device_id>/control` | `{"action":"buzzer","state":true}` (`true` = AKTIF, `false` = MUTE) |

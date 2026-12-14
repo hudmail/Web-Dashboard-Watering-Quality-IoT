@@ -425,7 +425,7 @@
     </div>
     <div class="stat-card">
       <div class="stat-label">Rata-rata Turbidity</div>
-      <div class="stat-value" style="color:#f59e0b"><span id="statTurb">0</span> <span class="stat-unit">V</span></div>
+      <div class="stat-value" style="color:#f59e0b"><span id="statTurb">0</span> <span class="stat-unit">NTU</span></div>
     </div>
     <div class="stat-card">
       <div class="stat-label">Rata-rata Suhu</div>
@@ -448,7 +448,8 @@
             <th>Device ID</th>
             <th>pH Air</th>
             <th>TDS (ppm)</th>
-            <th>Turbidity (V)</th>
+            <th>Turbidity (NTU)</th>
+            <th>Tegangan (V)</th>
             <th>Suhu (&deg;C)</th>
             <th>Buzzer</th>
             <th>Status</th>
@@ -566,13 +567,14 @@
       $('statTotal').textContent = Number(stats.total || 0).toLocaleString('id-ID');
       $('statPh').textContent = Number(stats.avg_ph || 0).toFixed(2);
       $('statTds').textContent = Number(stats.avg_tds || 0).toFixed(0);
-      $('statTurb').textContent = Number(stats.avg_turb || 0).toFixed(2);
+      $('statTurb').textContent = (stats.avg_ntu !== null && stats.avg_ntu !== undefined) ? Number(stats.avg_ntu).toFixed(1) : '0';
       $('statTemp').textContent = Number(stats.avg_temp || 0).toFixed(1);
 
       $('tbody').innerHTML = rows.length ? rows.map(r => {
         const ph = Number(r.ph ?? 0);
         const tds = Number(r.tds ?? 0);
         const turb = Number(r.turbidity ?? 0);
+        const ntuStr = (r.turbidity_ntu === null || r.turbidity_ntu === undefined) ? '-' : Number(r.turbidity_ntu).toFixed(1);
         const tempStr = (r.temperature === null || r.temperature === undefined) ? 'ERR' : Number(r.temperature).toFixed(1);
         const [label, cls] = evaluasiAir(ph, tds);
         const bz = `<span class="badge ${r.buzzer_muted ? 'badge-warn' : 'badge-ok'}">${r.buzzer_muted ? 'MUTE' : 'AKTIF'}</span>`;
@@ -581,12 +583,13 @@
           <td><code>${esc(r.device_id)}</code></td>
           <td><strong>${ph.toFixed(2)}</strong></td>
           <td>${tds.toFixed(0)}</td>
+          <td><strong>${ntuStr}</strong></td>
           <td>${turb.toFixed(2)}</td>
           <td><strong>${tempStr}</strong></td>
           <td>${bz}</td>
           <td><span class="badge ${cls}">${label}</span></td>
         </tr>`;
-      }).join('') : '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--muted)">Belum ada data pada periode ini.</td></tr>';
+      }).join('') : '<tr><td colspan="9" style="text-align:center;padding:24px;color:var(--muted)">Belum ada data pada periode ini.</td></tr>';
 
       let pg = '';
       if (totalPages > 1) {
@@ -625,7 +628,7 @@
           datasets: [
             ds('pH (0-14)', 'ph', '#8b5cf6', 'y'),
             ds('TDS (ppm)', 'tds', '#10b981', 'y1'),
-            ds('Turbidity (V)', 'turbidity', '#f59e0b', 'y'),
+            ds('Turbidity (NTU)', 'turbidity_ntu', '#f59e0b', 'y1'),
             ds('Suhu Air (°C)', 'temperature', '#ef4444', 'y')
           ]
         },
@@ -638,14 +641,14 @@
             y: {
               type: 'linear',
               position: 'left',
-              title: { display: true, text: 'pH, Turbidity (V), Suhu (°C)', color: textColor },
+              title: { display: true, text: 'pH, Suhu (°C)', color: textColor },
               grid: { color: gridColor },
               ticks: { color: textColor }
             },
             y1: {
               type: 'linear',
               position: 'right',
-              title: { display: true, text: 'TDS (ppm)', color: textColor },
+              title: { display: true, text: 'TDS (ppm), Turbidity (NTU)', color: textColor },
               grid: { drawOnChartArea: false },
               ticks: { color: textColor }
             }
@@ -662,12 +665,13 @@
         alert('Tidak ada data untuk diunduh pada periode ini.');
         return;
       }
-      const head = ['Waktu', 'Device ID', 'pH', 'TDS (ppm)', 'Turbidity (V)', 'Suhu Air (C)', 'Buzzer', 'Status'];
+      const head = ['Waktu', 'Device ID', 'pH', 'TDS (ppm)', 'Turbidity (NTU)', 'Tegangan (V)', 'Suhu Air (C)', 'Buzzer', 'Status'];
       const lines = [head.join(',')].concat(allRows.map(r => [
         fmt(r.created_at),
         r.device_id,
         r.ph,
         r.tds,
+        r.turbidity_ntu ?? '',
         r.turbidity,
         r.temperature === null ? 'ERR' : r.temperature,
         r.buzzer_muted ? 'MUTE' : 'AKTIF',

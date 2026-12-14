@@ -14,6 +14,37 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 
+// Kurva kalibrasi Turbidity Volt -> NTU (sinkron dengan firmware/include/config.h)
+const TURB_CAL_V = [4.20, 4.10, 4.00, 3.50, 3.00, 2.50];
+const TURB_CAL_NTU = [0.0, 356.0, 690.0, 2020.0, 2790.0, 3000.0];
+
+function voltageToNtu(sensorVolt) {
+    const v = Number(sensorVolt);
+    if (!Number.isFinite(v)) return null;
+    if (v >= TURB_CAL_V[0]) return TURB_CAL_NTU[0];
+    if (v <= TURB_CAL_V[TURB_CAL_V.length - 1]) return TURB_CAL_NTU[TURB_CAL_NTU.length - 1];
+    for (let i = 1; i < TURB_CAL_V.length; i++) {
+        if (v >= TURB_CAL_V[i]) {
+            const frac = (v - TURB_CAL_V[i]) / (TURB_CAL_V[i - 1] - TURB_CAL_V[i]);
+            return Number((TURB_CAL_NTU[i] + frac * (TURB_CAL_NTU[i - 1] - TURB_CAL_NTU[i])).toFixed(1));
+        }
+    }
+    return TURB_CAL_NTU[TURB_CAL_NTU.length - 1];
+}
+
+function normalizeRowNtu(row) {
+    if (!row) return row;
+    if (row.turbidity_ntu === null || row.turbidity_ntu === undefined) {
+        row.turbidity_ntu = row.turbidity !== null && row.turbidity !== undefined
+            ? voltageToNtu(row.turbidity)
+            : null;
+    }
+    if (row.temperature !== null && row.temperature !== undefined && (row.temperature <= -50 || row.temperature > 85)) {
+        row.temperature = null;
+    }
+    return row;
+}
+
 class IoTDatabase {
     /**
      * @param {string} dbPath Lokasi file SQLite
@@ -62,6 +93,7 @@ class IoTDatabase {
                 tds          REAL,
                 ph           REAL,
                 turbidity    REAL,
+                turbidity_ntu REAL,
                 relay1       INTEGER DEFAULT 0,
                 relay2       INTEGER DEFAULT 0,
                 buzzer_muted INTEGER DEFAULT 0,
@@ -81,6 +113,12 @@ class IoTDatabase {
             CREATE INDEX IF NOT EXISTS idx_logs_device_time
                 ON activity_logs (device_id, created_at DESC);
         `);
+
+        // Migrasi database lama: tambah kolom turbidity_ntu bila belum ada
+        const cols = this.db.prepare(`PRAGMA table_info(sensor_data)`).all();
+        if (!cols.some(c => c.name === 'turbidity_ntu')) {
+            this.db.exec(`ALTER TABLE sensor_data ADD COLUMN turbidity_ntu REAL`);
+        }
     }
 
     /**
@@ -123,9 +161,9 @@ class IoTDatabase {
             `),
             insertSensor: this.db.prepare(`
                 INSERT INTO sensor_data (
-                    device_id, temperature, humidity, tds, ph, turbidity,
+                    device_id, temperature, humidity, tds, ph, turbidity, turbidity_ntu,
                     relay1, relay2, buzzer_muted, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `),
             countSensorRows: this.db.prepare(`SELECT COUNT(*) AS total FROM sensor_data`),
             pruneSensorRows: this.db.prepare(`
@@ -233,14 +271,21 @@ class IoTDatabase {
             }
         }
 
-        const tempDbVal = payload.temperature === null ? null : Number(payload.temperature ?? 0);
+        const tempDbVal = (payload.temperature === null || payload.temperature === undefined || Number(payload.temperature) <= -50 || Number(payload.temperature) > 85)
+            ? null
+            : Number(payload.temperature);
+        const turbVolt = Number(payload.turbidity ?? 0);
+        const turbNtu = (payload.turbidity_ntu === null || payload.turbidity_ntu === undefined)
+            ? voltageToNtu(turbVolt)
+            : Number(payload.turbidity_ntu);
         const result = this.stmts.insertSensor.run(
             deviceId,
             tempDbVal,
             Number(payload.humidity ?? 0),
             Number(payload.tds ?? 0),
             Number(payload.ph ?? 0),
-            Number(payload.turbidity ?? 0),
+            turbVolt,
+            turbNtu,
             relay1,
             relay2,
             buzzerMuted,
@@ -292,7 +337,7 @@ class IoTDatabase {
         const id = String(deviceId).trim();
         const device = this.stmts.getDevice.get(id) || null;
         const recentDesc = this.stmts.getRecentChart.all(id, Math.min(Math.max(1, chartLimit), 200));
-        const history = recentDesc.reverse(); // Urut kronologis lama -> baru untuk grafik
+        const history = recentDesc.reverse().map(normalizeRowNtu); // Urut kronologis lama -> baru untuk grafik
         const latest = history.length > 0 ? history[history.length - 1] : null;
         return { device, latest, history };
     }
@@ -309,11 +354,12 @@ class IoTDatabase {
         const statsStmt = this.db.prepare(`
             SELECT
                 COUNT(*) AS total,
-                AVG(temperature) AS avg_temp,
+                AVG(CASE WHEN temperature > -50 AND temperature <= 85 THEN temperature END) AS avg_temp,
                 AVG(humidity) AS avg_hum,
                 AVG(tds) AS avg_tds,
                 AVG(ph) AS avg_ph,
-                AVG(turbidity) AS avg_turb
+                AVG(turbidity) AS avg_turb,
+                AVG(turbidity_ntu) AS avg_ntu
             FROM sensor_data
             WHERE device_id = ? AND created_at >= ? AND created_at <= ?
         `);
@@ -330,7 +376,7 @@ class IoTDatabase {
                 ORDER BY created_at DESC
                 LIMIT 10000
             `);
-            data = allStmt.all(id, startMs, endMs);
+            data = allStmt.all(id, startMs, endMs).map(normalizeRowNtu);
         } else {
             const pageStmt = this.db.prepare(`
                 SELECT * FROM sensor_data
@@ -338,8 +384,12 @@ class IoTDatabase {
                 ORDER BY created_at DESC
                 LIMIT ? OFFSET ?
             `);
-            data = pageStmt.all(id, startMs, endMs, safePage > totalPages ? 0 : safeLimit, offset);
+            data = pageStmt.all(id, startMs, endMs, safePage > totalPages ? 0 : safeLimit, offset).map(normalizeRowNtu);
         }
+
+        const avgNtuVal = (statsRow.avg_ntu !== null && statsRow.avg_ntu !== undefined)
+            ? Number(Number(statsRow.avg_ntu).toFixed(1))
+            : (statsRow.avg_turb !== null && statsRow.avg_turb !== undefined ? voltageToNtu(statsRow.avg_turb) : null);
 
         return {
             data,
@@ -349,7 +399,8 @@ class IoTDatabase {
                 avg_hum: Number((statsRow.avg_hum || 0).toFixed(1)),
                 avg_tds: Number((statsRow.avg_tds || 0).toFixed(1)),
                 avg_ph: Number((statsRow.avg_ph || 0).toFixed(2)),
-                avg_turb: Number((statsRow.avg_turb || 0).toFixed(2))
+                avg_turb: Number((statsRow.avg_turb || 0).toFixed(2)),
+                avg_ntu: avgNtuVal
             },
             total,
             page: safePage,

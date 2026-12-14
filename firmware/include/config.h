@@ -62,6 +62,19 @@ constexpr float TURB_V_ALERT_MIN = 1.50f;
 constexpr float TEMP_WARN_MIN    = 15.0f;
 constexpr float TEMP_WARN_MAX    = 35.0f;
 
+// ===================== 4b. TURBIDITY -> NTU =================================
+// Tegangan sensor (V) diubah ke NTU dengan interpolasi tabel di bawah.
+// Nilai bawaan = perkiraan dari kurva datasheet modul turbidity analog umum (PLACEHOLDER).
+// Langkah kalibrasi cepat: ukur tegangan di air JERNIH (LCD halaman 2 / Serial),
+// lalu isi TURB_V_CLEAR. Untuk hasil lebih akurat, ganti isi tabel dengan titik
+// ukurmu sendiri (tegangan di larutan standar NTU), urut dari tegangan TERTINGGI ke terendah.
+constexpr float TURB_V_CLEAR     = 4.20f;  // tegangan sensor di air jernih (0 NTU)
+constexpr float TURB_V_CLEAR_REF = 4.20f;  // tegangan jernih yang dipakai tabel (jangan diubah
+                                           // kecuali tabel diganti dengan titik ukurmu sendiri)
+constexpr int   TURB_CAL_POINTS  = 6;
+constexpr float TURB_CAL_V[TURB_CAL_POINTS]   = {4.20f, 4.10f, 4.00f, 3.50f, 3.00f, 2.50f};  // Volt, menurun
+constexpr float TURB_CAL_NTU[TURB_CAL_POINTS] = {0.0f, 356.0f, 690.0f, 2020.0f, 2790.0f, 3000.0f};
+
 // ===================== 5. INTERVAL (ms) =====================================
 constexpr unsigned long INTERVAL_SENSOR_MS  = 2000;
 constexpr unsigned long INTERVAL_LCD_MS     = 3000;

@@ -79,7 +79,8 @@ window.HistoryStore = (function () {
             p.ph,
             p.turbidity,
             p.relay1 ? 1 : 0,
-            p.relay2 ? 1 : 0
+            p.relay2 ? 1 : 0,
+            p.turbidity_ntu ?? null
         ]);
         while (rows.length > maxRows()) rows.shift();
         if (!saveLocal(rows)) {
@@ -150,13 +151,14 @@ window.HistoryStore = (function () {
             .map(r => ({
                 created_at: r[0],
                 device_id: r[1],
-                temperature: Number(r[2]),
+                temperature: r[2] === null ? null : Number(r[2]),
                 humidity: Number(r[3]),
                 tds: Number(r[4]),
                 ph: Number(r[5]),
                 turbidity: Number(r[6]),
                 relay1: Number(r[7]),
-                relay2: Number(r[8])
+                relay2: Number(r[8]),
+                turbidity_ntu: r[9] !== undefined && r[9] !== null ? Number(r[9]) : null
             }));
 
         const total = filtered.length;
@@ -164,6 +166,8 @@ window.HistoryStore = (function () {
         const avg = (key) => total ? filtered.reduce((acc, row) => acc + (Number(row[key]) || 0), 0) / total : 0;
 
         const data = all ? filtered : filtered.slice((page - 1) * limit, page * limit);
+        const ntuRows = filtered.filter(r => r.turbidity_ntu !== null);
+        const avgNtu = ntuRows.length ? Number((ntuRows.reduce((a, r) => a + r.turbidity_ntu, 0) / ntuRows.length).toFixed(1)) : null;
 
         return {
             source: 'localStorage',
@@ -174,7 +178,8 @@ window.HistoryStore = (function () {
                 avg_hum: Number(avg('humidity').toFixed(1)),
                 avg_tds: Number(avg('tds').toFixed(1)),
                 avg_ph: Number(avg('ph').toFixed(2)),
-                avg_turb: Number(avg('turbidity').toFixed(2))
+                avg_turb: Number(avg('turbidity').toFixed(2)),
+                avg_ntu: avgNtu
             },
             total,
             page,

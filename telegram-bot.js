@@ -246,6 +246,9 @@ class TelegramBot {
         const ph = Number(latest.ph ?? 0);
         const tds = Number(latest.tds ?? 0);
         const turb = Number(latest.turbidity ?? 0);
+        const ntuTxt = (latest.turbidity_ntu !== null && latest.turbidity_ntu !== undefined)
+            ? `${Number(latest.turbidity_ntu).toFixed(1)} NTU (${turb.toFixed(2)} V)`
+            : `${turb.toFixed(2)} V`;
         const tempStr = (latest.temperature === null || latest.temperature === undefined)
             ? 'ERR'
             : `${Number(latest.temperature).toFixed(1)} °C`;
@@ -259,7 +262,7 @@ class TelegramBot {
             `Kondisi: ${qIcon} <b>${quality}</b>\n\n` +
             `• <b>pH Air:</b> ${ph.toFixed(2)}\n` +
             `• <b>TDS:</b> ${tds.toFixed(0)} ppm\n` +
-            `• <b>Turbidity:</b> ${turb.toFixed(2)} V\n` +
+            `• <b>Turbidity:</b> ${ntuTxt}\n` +
             `• <b>Suhu Air:</b> ${tempStr}\n` +
             `• <b>Buzzer:</b> ${latest.buzzer_muted ? '🔕 MUTE' : '🔔 AKTIF'}\n\n` +
             `🕒 Update: ${this.esc(updatedAt)}`;
@@ -283,13 +286,17 @@ class TelegramBot {
             return this.sendMessage(chatId, '📈 Belum ada data sensor dalam 24 jam terakhir.', this.mainKeyboard());
         }
 
+        const avgTurbText = (s.avg_ntu !== null && s.avg_ntu !== undefined)
+            ? `${Number(s.avg_ntu).toFixed(1)} NTU (${Number(s.avg_turb).toFixed(2)} V)`
+            : `${Number(s.avg_turb).toFixed(2)} V`;
+
         const msg =
             `📈 <b>Ringkasan 24 Jam Terakhir</b>\n` +
             `Perangkat: <code>${this.esc(this.defaultDeviceId)}</code>\n` +
             `Total Sampel: <b>${Number(s.total).toLocaleString('id-ID')}</b>\n\n` +
             `• <b>Rata-rata pH:</b> ${Number(s.avg_ph).toFixed(2)}\n` +
             `• <b>Rata-rata TDS:</b> ${Number(s.avg_tds).toFixed(0)} ppm\n` +
-            `• <b>Rata-rata Turbidity:</b> ${Number(s.avg_turb).toFixed(2)} V\n` +
+            `• <b>Rata-rata Turbidity:</b> ${avgTurbText}\n` +
             `• <b>Rata-rata Suhu:</b> ${Number(s.avg_temp).toFixed(1)} °C`;
 
         return this.sendMessage(chatId, msg, this.mainKeyboard());
@@ -324,11 +331,14 @@ class TelegramBot {
             if (status !== 'NORMAL' && (prev.status !== status || now - prev.sentAt >= this.alertCooldownMs)) {
                 this.lastAlertState.set(msg.device_id, { status, sentAt: now });
                 const icon = status === 'ALERT' ? '🚨' : '⚠️';
+                const ntuAlert = (p.turbidity_ntu !== null && p.turbidity_ntu !== undefined)
+                    ? `${Number(p.turbidity_ntu).toFixed(1)} NTU (${Number(p.turbidity_voltage ?? p.turbidity ?? 0).toFixed(2)} V)`
+                    : `${Number(p.turbidity_voltage ?? p.turbidity ?? 0).toFixed(2)} V`;
                 const text =
                     `${icon} <b>Peringatan Kualitas Air (${status})</b>\n` +
                     `Perangkat: <code>${this.esc(msg.device_id)}</code>\n` +
                     `• pH: ${ph.toFixed(2)} | TDS: ${tds.toFixed(0)} ppm\n` +
-                    `• Turbidity: ${Number(p.turbidity_voltage ?? p.turbidity ?? 0).toFixed(2)} V`;
+                    `• Turbidity: ${ntuAlert}`;
                 for (const chatId of this.allowedChatIds) {
                     this.sendMessage(chatId, text, this.mainKeyboard());
                 }

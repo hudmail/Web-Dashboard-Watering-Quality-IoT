@@ -7,7 +7,7 @@
  * Network    : Wi-Fi Hotspot -> portproxy 192.168.137.1:1883 -> Tailscale -> HiveMQ CE
  *
  * Kompatibel dengan Web-Dashboard-Watering-Quality-IoT (Node.js + SQLite):
- *   publish   esp32/<DEVICE_ID>/data       data sensor live
+ *   publish   esp32/<DEVICE_ID>/data       data sensor live (turbidity_voltage + turbidity_ntu)
  *   publish   esp32/<DEVICE_ID>/status     online/offline + ip, rssi, uptime (retained, LWT)
  *   publish   esp32/<DEVICE_ID>/heartbeat  tiap 15 detik
  *   subscribe esp32/<DEVICE_ID>/control    {"action":"buzzer","state":true|false}
@@ -36,6 +36,7 @@ struct SensorData {
   float       ph;
   float       tds;
   float       turbidityVoltage;
+  float       turbidityNtu;
   float       waterTemp;
   bool        tempValid;
   SystemState state;
@@ -45,6 +46,7 @@ struct BufferedRecord {
   float   ph;
   float   tds;
   float   turbidityVoltage;
+  float   turbidityNtu;
   float   waterTemp;
   bool    tempValid;
   uint8_t state;
@@ -60,7 +62,7 @@ DallasTemperature tempSensor(&oneWire);
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);
 
-SensorData currentData = {7.0f, 0.0f, 0.0f, 25.0f, false, STATE_NORMAL};
+SensorData currentData = {7.0f, 0.0f, 0.0f, 0.0f, 25.0f, false, STATE_NORMAL};
 
 unsigned long lastSensorMillis = 0, lastLcdMillis = 0, lastMqttMillis = 0;
 unsigned long lastFlushMillis = 0, lastNetRetry = 0, lastBuzzerMillis = 0, lastHeartbeatMillis = 0;
@@ -71,6 +73,7 @@ bool buzzerActive = false;
 
 // ===================== PROTOTIPE ============================================
 float       readAdcVoltage(int pin);
+float       voltageToNtu(float sensorVolt);
 void        readAllSensors();
 void        evaluateStatus();
 void        updateLeds();
@@ -99,6 +102,20 @@ float readAdcVoltage(int pin) {
   return (sumMv / (float)ADC_SAMPLES) / 1000.0f;
 }
 
+// Tegangan sensor turbidity (V) -> NTU: geser dengan TURB_V_CLEAR, lalu interpolasi linear tabel kalibrasi
+float voltageToNtu(float sensorVolt) {
+  float v = sensorVolt + (TURB_V_CLEAR_REF - TURB_V_CLEAR);
+  if (v >= TURB_CAL_V[0]) return TURB_CAL_NTU[0];
+  if (v <= TURB_CAL_V[TURB_CAL_POINTS - 1]) return TURB_CAL_NTU[TURB_CAL_POINTS - 1];
+  for (int i = 1; i < TURB_CAL_POINTS; i++) {
+    if (v >= TURB_CAL_V[i]) {
+      float frac = (v - TURB_CAL_V[i]) / (TURB_CAL_V[i - 1] - TURB_CAL_V[i]);
+      return TURB_CAL_NTU[i] + frac * (TURB_CAL_NTU[i - 1] - TURB_CAL_NTU[i]);
+    }
+  }
+  return TURB_CAL_NTU[TURB_CAL_POINTS - 1];
+}
+
 void readAllSensors() {
   // 1. Suhu (DS18B20, non-blocking): ambil hasil request sebelumnya, minta yang baru
   float t = tempSensor.getTempCByIndex(0);
@@ -115,8 +132,9 @@ void readAllSensors() {
   float vPh = readAdcVoltage(PIN_PH) / DIVIDER_RATIO;
   currentData.ph = constrain(7.0f + ((vPh - PH_V_NEUTRAL) * PH_SLOPE), 0.0f, 14.0f);
 
-  // 3. Turbidity (Volt, sesuai tampilan dashboard)
+  // 3. Turbidity: Volt (dibaca dashboard) + NTU (hasil konversi kalibrasi)
   currentData.turbidityVoltage = readAdcVoltage(PIN_TURBIDITY) / DIVIDER_RATIO;
+  currentData.turbidityNtu     = voltageToNtu(currentData.turbidityVoltage);
 
   // 4. TDS (kompensasi suhu 2%/C)
   float vTds     = readAdcVoltage(PIN_TDS);
@@ -199,15 +217,18 @@ void updateLcd() {
     lcd.setCursor(0, 0); lcd.print("pH  : "); lcd.print(currentData.ph, 2);
     lcd.setCursor(0, 1); lcd.print("TDS : "); lcd.print(currentData.tds, 0); lcd.print(" ppm");
   } else if (lcdPage == 1) {
-    lcd.setCursor(0, 0); lcd.print("Turb: "); lcd.print(currentData.turbidityVoltage, 2); lcd.print(" V");
-    lcd.setCursor(0, 1); lcd.print("Temp: ");
+    lcd.setCursor(0, 0); lcd.print("Turb: "); lcd.print(currentData.turbidityNtu, 1); lcd.print(" NTU");
+    lcd.setCursor(0, 1); lcd.print("Volt: "); lcd.print(currentData.turbidityVoltage, 2); lcd.print(" V");
+  } else if (lcdPage == 2) {
+    lcd.setCursor(0, 0); lcd.print("Temp: ");
     if (currentData.tempValid) {
       lcd.print(currentData.waterTemp, 1); lcd.print((char)223); lcd.print("C");
     } else {
       lcd.print("ERR");
     }
+    lcd.setCursor(0, 1); lcd.print("Stat: "); lcd.print(stateToString(currentData.state));
   } else {
-    lcd.setCursor(0, 0); lcd.print("Stat: "); lcd.print(stateToString(currentData.state));
+    lcd.setCursor(0, 0); lcd.print("WiFi: "); lcd.print(WiFi.status() == WL_CONNECTED ? "OK" : "--");
     lcd.setCursor(0, 1);
     if (WiFi.status() != WL_CONNECTED) {
       lcd.print("OFFLINE B:"); lcd.print(bufCount);
@@ -218,13 +239,13 @@ void updateLcd() {
       lcd.print("NO MQTT B:"); lcd.print(bufCount);
     }
   }
-  lcdPage = (lcdPage + 1) % 3;
+  lcdPage = (lcdPage + 1) % 4;
 }
 
 // ===================== RAM RING BUFFER & MQTT ===============================
 void pushToBuffer(const SensorData& d, long epochTime) {
   ramBuffer[bufHead] = {
-    d.ph, d.tds, d.turbidityVoltage, d.waterTemp,
+    d.ph, d.tds, d.turbidityVoltage, d.turbidityNtu, d.waterTemp,
     d.tempValid, static_cast<uint8_t>(d.state), epochTime
   };
   bufHead = (bufHead + 1) % BUFFER_CAPACITY;
@@ -238,6 +259,7 @@ void fillSensorJson(JsonDocument& doc, const BufferedRecord& rec) {
   doc["ph"]                = round(rec.ph * 100.0f) / 100.0f;
   doc["tds"]               = round(rec.tds * 10.0f) / 10.0f;
   doc["turbidity_voltage"] = round(rec.turbidityVoltage * 100.0f) / 100.0f;
+  doc["turbidity_ntu"]     = round(rec.turbidityNtu * 10.0f) / 10.0f;
   doc["temp_valid"]        = rec.tempValid;
   if (rec.tempValid) doc["water_temperature"] = round(rec.waterTemp * 10.0f) / 10.0f;
   else               doc["water_temperature"] = nullptr;
@@ -301,7 +323,7 @@ void handleDataDispatch() {
   long ts = (nowEpoch > 1700000000L) ? static_cast<long>(nowEpoch) : 0;  // 0 = NTP belum sinkron
 
   BufferedRecord rec = {
-    currentData.ph, currentData.tds, currentData.turbidityVoltage,
+    currentData.ph, currentData.tds, currentData.turbidityVoltage, currentData.turbidityNtu,
     currentData.waterTemp, currentData.tempValid, static_cast<uint8_t>(currentData.state), ts
   };
 
@@ -432,9 +454,9 @@ void loop() {
     lastSensorMillis = now;
     readAllSensors();
     updateLeds();
-    Serial.printf("[LOCAL] pH: %.2f | TDS: %.1f ppm | Turb: %.2f V | Temp: %.1f C | %s\n",
+    Serial.printf("[LOCAL] pH: %.2f | TDS: %.1f ppm | Turb: %.2f V = %.1f NTU | Temp: %.1f C | %s\n",
                   currentData.ph, currentData.tds, currentData.turbidityVoltage,
-                  currentData.waterTemp, stateToString(currentData.state));
+                  currentData.turbidityNtu, currentData.waterTemp, stateToString(currentData.state));
   }
 
   updateBuzzer();
